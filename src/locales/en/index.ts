@@ -8,6 +8,22 @@ export const en = {
     progress: 'Progress',
     settings: 'Settings',
   },
+  auth: {
+    signIn: 'Sign in',
+    signUp: 'Create account',
+    signInBody: 'Sign in to keep your quest on this account.',
+    signUpBody: 'Create an account. Your save lives in the cloud.',
+    email: 'Email',
+    emailPlaceholder: 'you@example.com',
+    password: 'Password',
+    passwordPlaceholder: 'At least 6 characters',
+    working: 'Working…',
+    needAccount: 'Need an account? Sign up',
+    haveAccount: 'Already have an account? Sign in',
+    invalidCredentials: 'Enter a valid email and a password of at least 6 characters.',
+    checkEmail: 'Check your email to confirm the account, then sign in.',
+    signOut: 'Sign out',
+  },
   onboarding: {
     welcomeTitle: 'Welcome',
     welcomeBody:
@@ -1359,7 +1375,7 @@ export const en = {
     roadClosed: 'The road is closed',
     languageChanged: 'The language is now {{language}}.',
     characterCreated: 'Your character has been written into the record.',
-    saveExists: 'A save already exists on this device.',
+    saveExists: 'A save already exists for this account.',
   },
   common: {
     gold: 'Gold',

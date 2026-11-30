@@ -19,14 +19,14 @@ import { useSkillStore } from '@/stores/skillStore';
 
 export async function startCampaignBattle(): Promise<CampaignBattleState> {
   const db = await getDatabase();
-  const player = await getPlayer(db);
-  const character = await getCharacterByPlayerId(db, player.id);
-  const inventory = await getInventory(db, player.id);
-  const items = await listItems(db);
-  let progress = await getCampaignProgress(db, player.id);
+  const player = await getPlayer();
+  const character = await getCharacterByPlayerId(player.id);
+  const inventory = await getInventory(player.id);
+  const items = await listItems();
+  let progress = await getCampaignProgress(player.id);
   if (!progress) {
     progress = defaultCampaignProgress(player.id, nowIso());
-    await saveCampaignProgress(db, progress);
+    await saveCampaignProgress(progress);
   }
   const skills = useSkillStore.getState().skills;
   const bonus = adventureBonus(skills);

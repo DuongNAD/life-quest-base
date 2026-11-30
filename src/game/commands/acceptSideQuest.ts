@@ -8,11 +8,11 @@ import { useQuestStore } from '@/stores/questStore';
 /** Adds a board quest to the log. It does not complete the quest or grant a reward. */
 export async function acceptSideQuest(templateId: string): Promise<void> {
   const db = await getDatabase();
-  const quests = await listQuests(db);
+  const quests = await listQuests();
   const quest = acceptSideQuestRecord(quests, templateId, createId(), nowIso());
 
   await db.withTransactionAsync(async () => {
-    await insertQuest(db, quest);
+    await insertQuest(quest);
   });
 
   useQuestStore.getState().replaceQuest(quest);

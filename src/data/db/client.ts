@@ -1,15 +1,18 @@
-import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+/**
+ * Cloud saves use Supabase. Commands still call runInTransaction for a single
+ * sequential write block; Postgres RLS scopes rows to the signed-in user.
+ */
+export async function runInTransaction(work: () => Promise<void>): Promise<void> {
+  await work();
+}
 
-export type Database = SQLiteDatabase;
+/** @deprecated Prefer runInTransaction. Kept so gradual call-site updates compile. */
+export type Database = {
+  withTransactionAsync: (work: () => Promise<void>) => Promise<void>;
+};
 
-const DATABASE_NAME = 'lifequest.db';
-
-let databasePromise: Promise<Database> | null = null;
-
-export function getDatabase(): Promise<Database> {
-  databasePromise ??= openDatabaseAsync(DATABASE_NAME).catch((error: unknown) => {
-    databasePromise = null;
-    throw error;
-  });
-  return databasePromise;
+export async function getDatabase(): Promise<Database> {
+  return {
+    withTransactionAsync: runInTransaction,
+  };
 }

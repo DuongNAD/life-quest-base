@@ -1,6 +1,6 @@
 # Android APK build (LifeQuest Demo v1)
 
-LifeQuest ships as a local-first Expo app. This document covers generating an installable Android APK with Expo Application Services (EAS) Build. It does not change gameplay, the SQLite schema, or the browser save.
+LifeQuest ships as an Expo app with a per-account Supabase cloud save. This document covers generating an installable Android APK with Expo Application Services (EAS) Build.
 
 ## Requirements
 
@@ -24,15 +24,14 @@ Configured in `app.json`:
 | `android.versionCode` | `1` |
 | Orientation | `portrait` |
 
-Keep `com.lifequest.app` stable across builds. Changing the package creates a different app on the device and does not share the previous SQLite save.
+Keep `com.lifequest.app` stable across builds. Changing the package creates a different app on the device; the cloud save still follows the signed-in account.
 
-## SQLite on Android
+## Cloud save on Android
 
-- The save file is `lifequest.db`, opened through `expo-sqlite` (`src/data/db/client.ts`).
-- On Android the database lives in the app’s private persistent storage.
-- Closing and reopening the app keeps the save.
-- Updating the APK with the **same** package identifier keeps that storage (migrations still run as coded; they do not wipe the save by design).
-- The browser / web IndexedDB save is separate. Installing the APK does **not** copy the web demo save onto the phone.
+- Auth session is persisted with AsyncStorage via `@supabase/supabase-js`.
+- Game data lives in the LifeQuest Supabase project (Postgres + RLS).
+- Sign in on any device with the same account to load the same save.
+- Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` for EAS builds if you override the defaults.
 
 ## First-time setup
 

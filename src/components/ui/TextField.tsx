@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import {
+  StyleSheet,
+  TextInput,
+  View,
+  type KeyboardTypeOptions,
+  type TextInputProps,
+} from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { colors, fonts, radius, spacing } from '@/theme';
@@ -11,6 +17,9 @@ interface TextFieldProps {
   placeholder?: string;
   error?: string | null;
   multiline?: boolean;
+  secureTextEntry?: boolean;
+  autoCapitalize?: TextInputProps['autoCapitalize'];
+  keyboardType?: KeyboardTypeOptions;
 }
 
 export function TextField({
@@ -20,6 +29,9 @@ export function TextField({
   placeholder,
   error,
   multiline = false,
+  secureTextEntry = false,
+  autoCapitalize,
+  keyboardType,
 }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   return (
@@ -27,8 +39,9 @@ export function TextField({
       <AppText variant="label">{label}</AppText>
       <TextInput
         accessibilityLabel={label}
-        autoCapitalize={multiline ? 'sentences' : 'words'}
+        autoCapitalize={autoCapitalize ?? (multiline ? 'sentences' : 'words')}
         autoCorrect={false}
+        keyboardType={keyboardType}
         multiline={multiline}
         onBlur={() => {
           setFocused(false);
@@ -39,6 +52,7 @@ export function TextField({
         }}
         placeholder={placeholder}
         placeholderTextColor={colors.faint}
+        secureTextEntry={secureTextEntry}
         style={[
           styles.input,
           multiline ? styles.multiline : null,

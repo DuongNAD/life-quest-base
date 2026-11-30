@@ -1,4 +1,4 @@
-import type { Database } from '@/data/db/client';
+import { supabase, throwIfError } from '@/data/supabase/client';
 import { achievementStreakSchema, parseUnlockedAchievement } from '@/domain/schemas';
 import type { AchievementStreak, UnlockedAchievement } from '@/domain/types';
 
@@ -31,66 +31,57 @@ function toUnlocked(row: UnlockedRow): UnlockedAchievement {
 }
 
 export async function listUnlockedAchievements(
-  db: Database,
   playerId: string,
 ): Promise<UnlockedAchievement[]> {
-  const rows = await db.getAllAsync<UnlockedRow>(
-    `SELECT player_id, achievement_id, milestone_id, unlocked_at, gold_awarded, experience_awarded
-     FROM achievement_unlocks
-     WHERE player_id = ?
-     ORDER BY unlocked_at ASC, milestone_id ASC`,
-    playerId,
-  );
-  return rows.map((row) => toUnlocked(row));
+  const { data, error } = await supabase
+    .from('achievement_unlocks')
+    .select('player_id, achievement_id, milestone_id, unlocked_at, gold_awarded, experience_awarded')
+    .eq('player_id', playerId)
+    .order('unlocked_at', { ascending: true })
+    .order('milestone_id', { ascending: true });
+  throwIfError(error, 'Could not load achievements.');
+  return (data ?? []).map((row) => toUnlocked(row as UnlockedRow));
 }
 
-export async function insertUnlockedAchievement(
-  db: Database,
-  unlocked: UnlockedAchievement,
-): Promise<void> {
+export async function insertUnlockedAchievement(unlocked: UnlockedAchievement): Promise<void> {
   parseUnlockedAchievement(unlocked);
-  await db.runAsync(
-    `INSERT INTO achievement_unlocks (
-       player_id, achievement_id, milestone_id, unlocked_at, gold_awarded, experience_awarded
-     ) VALUES (?, ?, ?, ?, ?, ?)`,
-    unlocked.playerId,
-    unlocked.achievementId,
-    unlocked.milestoneId,
-    unlocked.unlockedAt,
-    unlocked.goldAwarded,
-    unlocked.experienceAwarded,
-  );
+  const { error } = await supabase.from('achievement_unlocks').insert({
+    player_id: unlocked.playerId,
+    achievement_id: unlocked.achievementId,
+    milestone_id: unlocked.milestoneId,
+    unlocked_at: unlocked.unlockedAt,
+    gold_awarded: unlocked.goldAwarded,
+    experience_awarded: unlocked.experienceAwarded,
+  });
+  throwIfError(error, 'Could not save achievement unlock.');
 }
 
-export async function saveAchievementStreak(db: Database, streak: AchievementStreak): Promise<void> {
+export async function saveAchievementStreak(streak: AchievementStreak): Promise<void> {
   achievementStreakSchema.parse(streak);
-  await db.runAsync(
-    `INSERT INTO achievement_streaks (
-       player_id, daily_streak, daily_last_period, weekly_streak, weekly_last_period
-     ) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(player_id) DO UPDATE SET
-       daily_streak = excluded.daily_streak,
-       daily_last_period = excluded.daily_last_period,
-       weekly_streak = excluded.weekly_streak,
-       weekly_last_period = excluded.weekly_last_period`,
-    streak.playerId,
-    streak.dailyStreak,
-    streak.dailyLastPeriod,
-    streak.weeklyStreak,
-    streak.weeklyLastPeriod,
+  const { error } = await supabase.from('achievement_streaks').upsert(
+    {
+      player_id: streak.playerId,
+      daily_streak: streak.dailyStreak,
+      daily_last_period: streak.dailyLastPeriod,
+      weekly_streak: streak.weeklyStreak,
+      weekly_last_period: streak.weeklyLastPeriod,
+    },
+    { onConflict: 'player_id' },
   );
+  throwIfError(error, 'Could not save achievement streak.');
 }
 
-export async function getAchievementStreak(db: Database, playerId: string): Promise<AchievementStreak | null> {
-  const row = await db.getFirstAsync<StreakRow>(
-    `SELECT player_id, daily_streak, daily_last_period, weekly_streak, weekly_last_period
-     FROM achievement_streaks
-     WHERE player_id = ?`,
-    playerId,
-  );
-  if (!row) {
+export async function getAchievementStreak(playerId: string): Promise<AchievementStreak | null> {
+  const { data, error } = await supabase
+    .from('achievement_streaks')
+    .select('player_id, daily_streak, daily_last_period, weekly_streak, weekly_last_period')
+    .eq('player_id', playerId)
+    .maybeSingle();
+  throwIfError(error, 'Could not load achievement streak.');
+  if (!data) {
     return null;
   }
+  const row = data as StreakRow;
   return achievementStreakSchema.parse({
     playerId: row.player_id,
     dailyStreak: row.daily_streak,

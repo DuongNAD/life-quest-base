@@ -21,9 +21,9 @@ export async function setEquippedActiveSkills(skillIds: readonly string[]): Prom
   }
 
   const db = await getDatabase();
-  const player = await getPlayer(db);
-  const character = await getCharacterByPlayerId(db, player.id);
-  const skills = await listCharacterSkills(db, character.id);
+  const player = await getPlayer();
+  const character = await getCharacterByPlayerId(player.id);
+  const skills = await listCharacterSkills(character.id);
 
   for (const skillId of unique) {
     const skill = findSkill(skillId);
@@ -32,6 +32,6 @@ export async function setEquippedActiveSkills(skillIds: readonly string[]): Prom
     }
   }
 
-  await saveEquippedActiveSkills(db, character.id, unique);
+  await saveEquippedActiveSkills(character.id, unique);
   useSkillStore.getState().setEquippedActiveIds([...unique]);
 }

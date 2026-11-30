@@ -13,16 +13,16 @@ export async function deleteQuest(questId: string): Promise<void> {
   const db = await getDatabase();
 
   await db.withTransactionAsync(async () => {
-    const quest = await getQuestById(db, questId);
+    const quest = await getQuestById(questId);
     if (!quest) {
       throw new DomainError('not_found');
     }
-    const quests = await listQuests(db);
-    const completions = await countCompletionsForQuest(db, questId);
+    const quests = await listQuests();
+    const completions = await countCompletionsForQuest(questId);
     if (!canDeleteQuest(quest, quests, completions)) {
       throw new DomainError('not_deletable');
     }
-    await deleteQuestById(db, questId);
+    await deleteQuestById(questId);
   });
 
   useQuestStore.getState().removeQuest(questId);

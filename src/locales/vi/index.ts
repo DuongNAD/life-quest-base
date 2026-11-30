@@ -10,6 +10,22 @@ export const vi: Locale = {
     progress: 'Tiến trình',
     settings: 'Cài đặt',
   },
+  auth: {
+    signIn: 'Đăng nhập',
+    signUp: 'Tạo tài khoản',
+    signInBody: 'Đăng nhập để giữ nhiệm vụ trên tài khoản này.',
+    signUpBody: 'Tạo tài khoản. Hồ sơ của bạn nằm trên đám mây.',
+    email: 'Email',
+    emailPlaceholder: 'ban@example.com',
+    password: 'Mật khẩu',
+    passwordPlaceholder: 'Ít nhất 6 ký tự',
+    working: 'Đang xử lý…',
+    needAccount: 'Chưa có tài khoản? Đăng ký',
+    haveAccount: 'Đã có tài khoản? Đăng nhập',
+    invalidCredentials: 'Nhập email hợp lệ và mật khẩu ít nhất 6 ký tự.',
+    checkEmail: 'Kiểm tra email để xác nhận tài khoản, rồi đăng nhập.',
+    signOut: 'Đăng xuất',
+  },
   onboarding: {
     welcomeTitle: 'Chào mừng',
     welcomeBody:
@@ -1361,7 +1377,7 @@ export const vi: Locale = {
     roadClosed: 'Con đường đã đóng',
     languageChanged: 'Ngôn ngữ hiện là {{language}}.',
     characterCreated: 'Nhân vật đã được ghi vào hồ sơ.',
-    saveExists: 'Thiết bị này đã có một hồ sơ.',
+    saveExists: 'Tài khoản này đã có một hồ sơ.',
   },
   common: {
     gold: 'Vàng',

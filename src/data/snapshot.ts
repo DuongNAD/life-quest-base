@@ -1,4 +1,3 @@
-import type { Database } from '@/data/db/client';
 import { getCharacterByPlayerId } from '@/data/repositories/characterRepository';
 import { getInventory, listItems } from '@/data/repositories/inventoryRepository';
 import { getPlayer } from '@/data/repositories/playerRepository';
@@ -24,15 +23,15 @@ export interface GameSnapshot {
   unlockedAchievements: UnlockedAchievement[];
 }
 
-export async function loadSnapshot(db: Database): Promise<GameSnapshot> {
-  const player = await getPlayer(db);
+export async function loadSnapshot(): Promise<GameSnapshot> {
+  const player = await getPlayer();
   const [character, quests, occurrences, inventory, items, unlockedAchievements] = await Promise.all([
-    getCharacterByPlayerId(db, player.id),
-    listQuests(db),
-    listOccurrences(db),
-    getInventory(db, player.id),
-    listItems(db),
-    listUnlockedAchievements(db, player.id),
+    getCharacterByPlayerId(player.id),
+    listQuests(),
+    listOccurrences(),
+    getInventory(player.id),
+    listItems(),
+    listUnlockedAchievements(player.id),
   ]);
 
   return { player, character, quests, occurrences, inventory, items, unlockedAchievements };

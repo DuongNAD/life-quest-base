@@ -17,7 +17,7 @@ import { useQuestStore } from '@/stores/questStore';
 
 export async function createQuestCommand(draft: QuestDraft): Promise<string> {
   const db = await getDatabase();
-  const quests = await listQuests(db);
+  const quests = await listQuests();
   const quest = createQuest({
     ...draft,
     id: createId(),
@@ -26,7 +26,7 @@ export async function createQuestCommand(draft: QuestDraft): Promise<string> {
   });
 
   await db.withTransactionAsync(async () => {
-    await insertQuest(db, quest);
+    await insertQuest(quest);
   });
   useQuestStore.getState().replaceQuest(quest);
   return quest.id;
@@ -35,14 +35,14 @@ export async function createQuestCommand(draft: QuestDraft): Promise<string> {
 export async function updateQuestCommand(questId: string, draft: QuestDraft): Promise<void> {
   const db = await getDatabase();
   const editedAt = nowIso();
-  const quests = await listQuests(db);
+  const quests = await listQuests();
   const current = quests.find((quest) => quest.id === questId);
   if (!current) {
     throw new DomainError('not_found');
   }
-  const hasHistory = (await countCompletionsForQuest(db, questId)) > 0;
+  const hasHistory = (await countCompletionsForQuest(questId)) > 0;
   const next = editQuest(current, draft, quests, editedAt, hasHistory);
-  const occurrences = await listOccurrences(db);
+  const occurrences = await listOccurrences();
   const openOccurrence =
     next.recurrence === 'none'
       ? null
@@ -61,9 +61,9 @@ export async function updateQuestCommand(questId: string, draft: QuestDraft): Pr
     : null;
 
   await db.withTransactionAsync(async () => {
-    await saveQuest(db, next);
+    await saveQuest(next);
     if (updatedOccurrence) {
-      await saveOccurrence(db, updatedOccurrence);
+      await saveOccurrence(updatedOccurrence);
     }
   });
 

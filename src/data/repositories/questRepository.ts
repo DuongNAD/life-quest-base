@@ -1,5 +1,5 @@
-import type { Database } from '@/data/db/client';
 import { PersistenceError } from '@/data/errors';
+import { requireUserId, supabase, throwIfError } from '@/data/supabase/client';
 import { parseQuest, parseQuestCompletion, parseQuestOccurrence } from '@/domain/schemas';
 import type { Quest, QuestCompletion, QuestOccurrence } from '@/domain/types';
 
@@ -17,7 +17,7 @@ interface QuestRow {
   parent_quest_id: string | null;
   due_on: string | null;
   recurrence: string;
-  is_required: number;
+  is_required: boolean;
   experience_reward: number;
   gold_reward: number;
   created_at: string;
@@ -37,10 +37,6 @@ interface OccurrenceRow {
   completed_at: string | null;
 }
 
-interface CountRow {
-  count: number;
-}
-
 interface CompletionRow {
   id: string;
   quest_id: string;
@@ -50,16 +46,12 @@ interface CompletionRow {
   gold_awarded: number;
   base_experience: number;
   bonus_experience: number;
-  bonus_lines: string;
+  bonus_lines: unknown;
   completed_at: string;
   quest_type: string | null;
   category: string | null;
   period_key: string | null;
 }
-
-const QUEST_COLUMNS = `id, title, description, category, quest_type, source, template_id,
-  assigned_period, difficulty, status, parent_quest_id, due_on, recurrence, is_required,
-  experience_reward, gold_reward, created_at, updated_at, completed_at, archived_at`;
 
 function toQuest(row: QuestRow): Quest {
   return parseQuest({
@@ -76,7 +68,7 @@ function toQuest(row: QuestRow): Quest {
     parentQuestId: row.parent_quest_id,
     dueOn: row.due_on,
     recurrence: row.recurrence,
-    required: row.is_required === 1,
+    required: row.is_required,
     experienceReward: row.experience_reward,
     goldReward: row.gold_reward,
     createdAt: row.created_at,
@@ -99,145 +91,11 @@ function toOccurrence(row: OccurrenceRow): QuestOccurrence {
   });
 }
 
-export async function listQuests(db: Database): Promise<Quest[]> {
-  const rows = await db.getAllAsync<QuestRow>(
-    `SELECT ${QUEST_COLUMNS} FROM quests ORDER BY created_at DESC`,
-  );
-  return rows.map((row) => toQuest(row));
-}
-
-export async function getQuestById(db: Database, questId: string): Promise<Quest | null> {
-  const row = await db.getFirstAsync<QuestRow>(
-    `SELECT ${QUEST_COLUMNS} FROM quests WHERE id = ?`,
-    questId,
-  );
-  return row ? toQuest(row) : null;
-}
-
-export async function countCompletedQuests(db: Database): Promise<number> {
-  const row = await db.getFirstAsync<CountRow>(`SELECT COUNT(*) AS count FROM quest_completions`);
-  return row?.count ?? 0;
-}
-
-export async function countCompletionsForQuest(db: Database, questId: string): Promise<number> {
-  const row = await db.getFirstAsync<CountRow>(
-    `SELECT COUNT(*) AS count FROM quest_completions WHERE quest_id = ?`,
-    questId,
-  );
-  return row?.count ?? 0;
-}
-
-export async function saveQuest(db: Database, quest: Quest): Promise<void> {
-  const result = await db.runAsync(
-    `UPDATE quests
-     SET title = ?, description = ?, category = ?, quest_type = ?, source = ?, template_id = ?,
-         assigned_period = ?, difficulty = ?, status = ?,
-         parent_quest_id = ?, due_on = ?, recurrence = ?, is_required = ?,
-         experience_reward = ?, gold_reward = ?, updated_at = ?, completed_at = ?, archived_at = ?
-     WHERE id = ?`,
-    quest.title,
-    quest.description,
-    quest.category,
-    quest.questType,
-    quest.source,
-    quest.templateId,
-    quest.assignedPeriod,
-    quest.difficulty,
-    quest.status,
-    quest.parentQuestId,
-    quest.dueOn,
-    quest.recurrence,
-    quest.required ? 1 : 0,
-    quest.experienceReward,
-    quest.goldReward,
-    quest.updatedAt,
-    quest.completedAt,
-    quest.archivedAt,
-    quest.id,
-  );
-  if (result.changes !== 1) {
-    throw new PersistenceError('The quest could not be updated.');
+function parseBonusLines(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return JSON.parse(value) as unknown;
   }
-}
-
-export async function insertQuest(db: Database, quest: Quest): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO quests (
-       id, title, description, category, quest_type, source, template_id, assigned_period,
-       difficulty, status, parent_quest_id, due_on, recurrence, is_required,
-       experience_reward, gold_reward, created_at, updated_at, completed_at, archived_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    quest.id,
-    quest.title,
-    quest.description,
-    quest.category,
-    quest.questType,
-    quest.source,
-    quest.templateId,
-    quest.assignedPeriod,
-    quest.difficulty,
-    quest.status,
-    quest.parentQuestId,
-    quest.dueOn,
-    quest.recurrence,
-    quest.required ? 1 : 0,
-    quest.experienceReward,
-    quest.goldReward,
-    quest.createdAt,
-    quest.updatedAt,
-    quest.completedAt,
-    quest.archivedAt,
-  );
-}
-
-export async function deleteQuestById(db: Database, questId: string): Promise<void> {
-  await db.runAsync(`DELETE FROM quest_occurrences WHERE quest_id = ? AND status = 'active'`, questId);
-  const result = await db.runAsync(`DELETE FROM quests WHERE id = ?`, questId);
-  if (result.changes !== 1) {
-    throw new PersistenceError('The quest could not be deleted.');
-  }
-}
-
-export async function listOccurrences(db: Database): Promise<QuestOccurrence[]> {
-  const rows = await db.getAllAsync<OccurrenceRow>(
-    `SELECT id, quest_id, period_key, status, experience_reward, gold_reward, created_at, completed_at
-     FROM quest_occurrences
-     ORDER BY created_at DESC`,
-  );
-  return rows.map((row) => toOccurrence(row));
-}
-
-export async function insertOccurrence(db: Database, occurrence: QuestOccurrence): Promise<void> {
-  parseQuestOccurrence(occurrence);
-  await db.runAsync(
-    `INSERT OR IGNORE INTO quest_occurrences (
-       id, quest_id, period_key, status, experience_reward, gold_reward, created_at, completed_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    occurrence.id,
-    occurrence.questId,
-    occurrence.periodKey,
-    occurrence.status,
-    occurrence.experienceReward,
-    occurrence.goldReward,
-    occurrence.createdAt,
-    occurrence.completedAt,
-  );
-}
-
-export async function saveOccurrence(db: Database, occurrence: QuestOccurrence): Promise<void> {
-  const result = await db.runAsync(
-    `UPDATE quest_occurrences
-     SET status = ?, experience_reward = ?, gold_reward = ?, completed_at = ?
-     WHERE id = ?`,
-    occurrence.status,
-    occurrence.experienceReward,
-    occurrence.goldReward,
-    occurrence.completedAt,
-    occurrence.id,
-  );
-  if (result.changes !== 1) {
-    throw new PersistenceError('The quest occurrence could not be updated.');
-  }
+  return value;
 }
 
 function completionFromRow(row: CompletionRow): QuestCompletion {
@@ -248,7 +106,7 @@ function completionFromRow(row: CompletionRow): QuestCompletion {
     occurrenceId: row.occurrence_id,
     baseExperience: row.base_experience,
     bonusExperience: row.bonus_experience,
-    bonusLines: JSON.parse(row.bonus_lines) as unknown,
+    bonusLines: parseBonusLines(row.bonus_lines),
     experienceAwarded: row.experience_awarded,
     goldAwarded: row.gold_awarded,
     completedAt: row.completed_at,
@@ -258,40 +116,193 @@ function completionFromRow(row: CompletionRow): QuestCompletion {
   });
 }
 
-export async function listQuestCompletions(db: Database): Promise<QuestCompletion[]> {
-  const rows = await db.getAllAsync<CompletionRow>(
-    `SELECT id, quest_id, player_id, occurrence_id, experience_awarded, gold_awarded,
-            base_experience, bonus_experience, bonus_lines, completed_at,
-            quest_type, category, period_key
-     FROM quest_completions
-     ORDER BY completed_at DESC`,
-  );
-  return rows.map((row) => completionFromRow(row));
+export async function listQuests(): Promise<Quest[]> {
+  const { data, error } = await supabase
+    .from('quests')
+    .select(
+      'id, title, description, category, quest_type, source, template_id, assigned_period, difficulty, status, parent_quest_id, due_on, recurrence, is_required, experience_reward, gold_reward, created_at, updated_at, completed_at, archived_at',
+    )
+    .order('created_at', { ascending: false });
+  throwIfError(error, 'Could not load quests.');
+  return (data ?? []).map((row) => toQuest(row as QuestRow));
 }
 
-export async function insertQuestCompletion(
-  db: Database,
-  completion: QuestCompletion,
-): Promise<void> {
-  parseQuestCompletion(completion);
-  await db.runAsync(
-    `INSERT INTO quest_completions (
-       id, quest_id, player_id, occurrence_id, experience_awarded, gold_awarded,
-       base_experience, bonus_experience, bonus_lines, completed_at,
-       quest_type, category, period_key
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    completion.id,
-    completion.questId,
-    completion.playerId,
-    completion.occurrenceId,
-    completion.experienceAwarded,
-    completion.goldAwarded,
-    completion.baseExperience,
-    completion.bonusExperience,
-    JSON.stringify(completion.bonusLines),
-    completion.completedAt,
-    completion.recordedQuestType,
-    completion.recordedCategory,
-    completion.recordedPeriodKey,
+export async function getQuestById(questId: string): Promise<Quest | null> {
+  const { data, error } = await supabase
+    .from('quests')
+    .select(
+      'id, title, description, category, quest_type, source, template_id, assigned_period, difficulty, status, parent_quest_id, due_on, recurrence, is_required, experience_reward, gold_reward, created_at, updated_at, completed_at, archived_at',
+    )
+    .eq('id', questId)
+    .maybeSingle();
+  throwIfError(error, 'Could not load quest.');
+  return data ? toQuest(data as QuestRow) : null;
+}
+
+export async function countCompletedQuests(): Promise<number> {
+  const { count, error } = await supabase
+    .from('quest_completions')
+    .select('id', { count: 'exact', head: true });
+  throwIfError(error, 'Could not count completions.');
+  return count ?? 0;
+}
+
+export async function countCompletionsForQuest(questId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('quest_completions')
+    .select('id', { count: 'exact', head: true })
+    .eq('quest_id', questId);
+  throwIfError(error, 'Could not count quest completions.');
+  return count ?? 0;
+}
+
+export async function saveQuest(quest: Quest): Promise<void> {
+  const { data, error } = await supabase
+    .from('quests')
+    .update({
+      title: quest.title,
+      description: quest.description,
+      category: quest.category,
+      quest_type: quest.questType,
+      source: quest.source,
+      template_id: quest.templateId,
+      assigned_period: quest.assignedPeriod,
+      difficulty: quest.difficulty,
+      status: quest.status,
+      parent_quest_id: quest.parentQuestId,
+      due_on: quest.dueOn,
+      recurrence: quest.recurrence,
+      is_required: quest.required,
+      experience_reward: quest.experienceReward,
+      gold_reward: quest.goldReward,
+      updated_at: quest.updatedAt,
+      completed_at: quest.completedAt,
+      archived_at: quest.archivedAt,
+    })
+    .eq('id', quest.id)
+    .select('id');
+  throwIfError(error, 'The quest could not be updated.');
+  if (!data?.length) {
+    throw new PersistenceError('The quest could not be updated.');
+  }
+}
+
+export async function insertQuest(quest: Quest): Promise<void> {
+  const playerId = await requireUserId();
+  const { error } = await supabase.from('quests').insert({
+    id: quest.id,
+    player_id: playerId,
+    title: quest.title,
+    description: quest.description,
+    category: quest.category,
+    quest_type: quest.questType,
+    source: quest.source,
+    template_id: quest.templateId,
+    assigned_period: quest.assignedPeriod,
+    difficulty: quest.difficulty,
+    status: quest.status,
+    parent_quest_id: quest.parentQuestId,
+    due_on: quest.dueOn,
+    recurrence: quest.recurrence,
+    is_required: quest.required,
+    experience_reward: quest.experienceReward,
+    gold_reward: quest.goldReward,
+    created_at: quest.createdAt,
+    updated_at: quest.updatedAt,
+    completed_at: quest.completedAt,
+    archived_at: quest.archivedAt,
+  });
+  throwIfError(error, 'Could not create the quest.');
+}
+
+export async function deleteQuestById(questId: string): Promise<void> {
+  const { error: occurrenceError } = await supabase
+    .from('quest_occurrences')
+    .delete()
+    .eq('quest_id', questId)
+    .eq('status', 'active');
+  throwIfError(occurrenceError, 'Could not clear quest occurrences.');
+
+  const { data, error } = await supabase.from('quests').delete().eq('id', questId).select('id');
+  throwIfError(error, 'The quest could not be deleted.');
+  if (!data?.length) {
+    throw new PersistenceError('The quest could not be deleted.');
+  }
+}
+
+export async function listOccurrences(): Promise<QuestOccurrence[]> {
+  const { data, error } = await supabase
+    .from('quest_occurrences')
+    .select('id, quest_id, period_key, status, experience_reward, gold_reward, created_at, completed_at')
+    .order('created_at', { ascending: false });
+  throwIfError(error, 'Could not load quest occurrences.');
+  return (data ?? []).map((row) => toOccurrence(row as OccurrenceRow));
+}
+
+export async function insertOccurrence(occurrence: QuestOccurrence): Promise<void> {
+  parseQuestOccurrence(occurrence);
+  const playerId = await requireUserId();
+  const { error } = await supabase.from('quest_occurrences').upsert(
+    {
+      id: occurrence.id,
+      player_id: playerId,
+      quest_id: occurrence.questId,
+      period_key: occurrence.periodKey,
+      status: occurrence.status,
+      experience_reward: occurrence.experienceReward,
+      gold_reward: occurrence.goldReward,
+      created_at: occurrence.createdAt,
+      completed_at: occurrence.completedAt,
+    },
+    { onConflict: 'quest_id,period_key', ignoreDuplicates: true },
   );
+  throwIfError(error, 'Could not create quest occurrence.');
+}
+
+export async function saveOccurrence(occurrence: QuestOccurrence): Promise<void> {
+  const { data, error } = await supabase
+    .from('quest_occurrences')
+    .update({
+      status: occurrence.status,
+      experience_reward: occurrence.experienceReward,
+      gold_reward: occurrence.goldReward,
+      completed_at: occurrence.completedAt,
+    })
+    .eq('id', occurrence.id)
+    .select('id');
+  throwIfError(error, 'The quest occurrence could not be updated.');
+  if (!data?.length) {
+    throw new PersistenceError('The quest occurrence could not be updated.');
+  }
+}
+
+export async function listQuestCompletions(): Promise<QuestCompletion[]> {
+  const { data, error } = await supabase
+    .from('quest_completions')
+    .select(
+      'id, quest_id, player_id, occurrence_id, experience_awarded, gold_awarded, base_experience, bonus_experience, bonus_lines, completed_at, quest_type, category, period_key',
+    )
+    .order('completed_at', { ascending: false });
+  throwIfError(error, 'Could not load quest completions.');
+  return (data ?? []).map((row) => completionFromRow(row as CompletionRow));
+}
+
+export async function insertQuestCompletion(completion: QuestCompletion): Promise<void> {
+  parseQuestCompletion(completion);
+  const { error } = await supabase.from('quest_completions').insert({
+    id: completion.id,
+    quest_id: completion.questId,
+    player_id: completion.playerId,
+    occurrence_id: completion.occurrenceId,
+    experience_awarded: completion.experienceAwarded,
+    gold_awarded: completion.goldAwarded,
+    base_experience: completion.baseExperience,
+    bonus_experience: completion.bonusExperience,
+    bonus_lines: completion.bonusLines,
+    completed_at: completion.completedAt,
+    quest_type: completion.recordedQuestType,
+    category: completion.recordedCategory,
+    period_key: completion.recordedPeriodKey,
+  });
+  throwIfError(error, 'Could not save quest completion.');
 }

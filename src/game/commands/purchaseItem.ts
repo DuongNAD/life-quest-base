@@ -40,10 +40,10 @@ export async function purchaseItem(itemId: string): Promise<PlayerInventory> {
   };
 
   await db.withTransactionAsync(async () => {
-    const player = await getPlayer(db);
-    const character = await getCharacterByPlayerId(db, player.id);
-    const inventory = await getInventory(db, player.id);
-    const skills = await listCharacterSkills(db, character.id);
+    const player = await getPlayer();
+    const character = await getCharacterByPlayerId(player.id);
+    const inventory = await getInventory(player.id);
+    const skills = await listCharacterSkills(character.id);
     const result = purchaseItemRecord({
       player,
       inventory,
@@ -51,9 +51,9 @@ export async function purchaseItem(itemId: string): Promise<PlayerInventory> {
       entryId: createId(),
       purchasedAt,
     });
-    await savePlayer(db, result.player);
-    await insertInventoryEntry(db, result.entry);
-    const settlement = await settleAchievements(db, {
+    await savePlayer(result.player);
+    await insertInventoryEntry(result.entry);
+    const settlement = await settleAchievements({
       player: result.player,
       character,
       completions: [],

@@ -1,6 +1,6 @@
 # LifeQuest architecture
 
-The app is offline. SQLite is the save. Zustand is the copy the screens read. Domain services decide what a legal change is, and they do not touch either store.
+The save is per account in Supabase (Auth + Postgres + RLS). Zustand is the copy the screens read. Domain services decide what a legal change is, and they do not touch either store.
 
 ```text
 Screen
@@ -9,13 +9,12 @@ Screen
 Command
   reads repositories
   calls a pure domain service
-  writes repositories inside one transaction
+  writes repositories (cloud)
   then updates Zustand
 
 Bootstrap
-  opens SQLite
-  runs migrations
-  reads the saved language
+  requires a signed-in session
+  loads the player for auth.uid()
   hydrates stores when a completed save exists
   otherwise leaves the app on onboarding
 ```
@@ -25,7 +24,7 @@ Bootstrap
 | Path | Responsibility |
 | --- | --- |
 | `app/` | Route files. Each tab re-exports a feature screen. |
-| `src/features/` | Screen layout for Home, Quests, Story campaign, Character, Rewards, Progress, onboarding, and settings. |
+| `src/features/` | Screen layout for Home, Quests, Story campaign, Character, Rewards, Progress, auth, onboarding, and settings. |
 | `src/components/` | Shared UI, the mobile tab bar, and the desktop sidebar. No game rules. |
 | `src/locales/` | English and Vietnamese copy. Screens use these keys. |
 | `src/i18n/` | i18next setup and the saved language. |
@@ -34,46 +33,34 @@ Bootstrap
 | `src/domain/schemas.ts` | Zod schemas for those entities. |
 | `src/domain/catalog/` | Classes, skills, campaign stages, achievements, and the equipment catalog. |
 | `src/domain/services/` | Level, rewards, quests, combat, stats, skills, equipment, and achievements. |
-| `src/data/db/` | Connection, migration, and SQL. |
+| `src/data/supabase/` | Supabase JS client and auth helpers. |
 | `src/data/repositories/` | Read and write one table group (including campaign progress). |
-| `src/game/bootstrap.ts` | Startup. |
+| `src/game/bootstrap.ts` | Startup after sign-in. |
 | `src/game/commands/` | Write paths: quests, character, shop, skill tree, campaign battle. |
 | `src/game/skills/` | Adventure skill unlock sync after level gains. |
-| `src/stores/` | Player, quests, inventory, skills, campaign, achievements, session, notices. |
+| `src/stores/` | Player, quests, inventory, skills, campaign, achievements, session, auth, notices. |
 | `src/theme/` | Visual tokens and font loading. |
 
 ## Persistence
 
-The database file is `lifequest.db`. `PRAGMA user_version` gates migrations. Version 1 creates players, characters, quests, quest completions, items, inventory entries, equipment, character skills, and unlocked achievements. Version 2 records onboarding on the player, adds an avatar to the character, allows the assassin class while still accepting older class ids, and stores settings such as language. Version 3 adds quest type, parent, due date, recurrence, the required-subquest flag, archive time, and a `quest_occurrences` table. Completion rows gain an occurrence id, with unique indexes that allow one reward per one-time quest and one reward per occurrence. Version 4 adds the quest source, the system template id, and the assigned period. A unique index allows one system quest per template. Existing rows become custom quests. Version 5 stores the base experience, the passive bonus, and each skill share on a completion, and allows the exploration category. Older completion rows keep their awarded experience as the base and a bonus of zero. Existing quest categories are copied unchanged. Version 6 inserts the twelve catalog items, allows one inventory row per item, and rejects an equipped item the player does not own or a copy of the same item in two slots. It does not change gold, attributes, quests, or skills, and it does not grant a piece. Version 7 stores achievement milestones separately from the older unlock table, copies those older rows across with a reward of zero, and snapshots quest type, category, and period onto each completion. It does not change gold, inventory, or completion rewards. Foreign keys are enabled when the connection opens.
+Postgres tables mirror the former local schema, with `player_id` / `id` = `auth.uid()` and RLS so each account only sees its rows. The shared `items` catalog is readable by every signed-in user. Repositories use `@supabase/supabase-js`; they map snake_case rows into camelCase objects and parse them with Zod.
 
-Repositories map snake_case rows into camelCase objects and parse them with Zod. A row that does not match the schema fails startup instead of reaching a screen.
+Catalogs for classes, skills, achievements, system quests, and equipment remain in code. Display names live in the locale files.
 
-Catalogs for classes, skills, achievements, system quests, and equipment are code, validated by Zod when the module loads. System quest titles and item names live in the locale files. The saved quest stores the template id. Inventory stores the item id. Display names live in the locale files. The catalogs keep ids. Version 6 copies the equipment definitions into the items table so inventory and equipment rows can reference them. The catalog remains the source for price and attribute bonuses. Unlock rows and the character record are the saved part.
-
-An empty database does not insert a character. `createCharacter` is the only insert, and it refuses to run when a player row already exists. A save that existed before version 2 is marked onboarded and is left in place.
+`createCharacter` inserts the player row with `id = auth.uid()` and refuses to run when that row already exists. Local SQLite saves are not migrated.
 
 ## Consistency
 
-`bootstrapGame` is safe to call more than once. A failed attempt can be retried. A successful attempt reuses the same startup.
-
-`completeQuest` computes the next player, character, quest, occurrence, completion, passive experience, skill unlocks, and achievements in memory. It writes those rows in one transaction. The completion stores the base experience, each passive skill share, and the total. The total is the base plus those shares. The quest keeps the base reward. A later quest edit does not rewrite the completion. A duplicate completion fails the unique index and rolls the transaction back. Stores change only after the transaction finishes. The command then returns that stored completion and shows the reward notice, including the level and attribute points when the same result gained levels. Dismissing the notice does not change the save and does not grant the reward again. A thrown domain or database error leaves the previous store values in place.
-
-`allocateAttributes` and `reviseCharacterProfile` read the current rows, apply the domain change, and write inside one transaction. The player store updates only after that transaction finishes.
-
-`purchaseItem` reads the player and inventory, checks the catalog, ownership, and gold, then writes the new gold and the inventory row in one transaction. `equipItem` and `unequipItem` change only the equipment row. Stored attributes and unspent points stay as they are. The stores update after the transaction finishes. A rejected purchase or equip leaves the previous gold, inventory, and equipment in place.
+`bootstrapGame` is safe to call more than once after reset. A failed attempt can be retried. Commands still group writes in a sequential block; atomic multi-table Postgres RPCs can replace that later if needed.
 
 Screens may call `experienceToAdvance`, `getEffectiveStats`, `attributeBreakdown`, and `isSkillAvailable` to display a rule. They must not reimplement it.
 
 ## Navigation and presentation
 
-Expo Router owns the routes. The root layout loads fonts, runs bootstrap, and then mounts a stack with the destinations, onboarding, and settings. Below 768px the destinations use the bottom tab bar. From 768px a left sidebar stays visible. Tablet and desktop screens use `ResponsiveColumns` for a second column where useful (Character, Campaign, Home, Progress). The skill tree and battle screens scale node size and fighter panels by breakpoint. Settings and the skill-tree route are stack screens.
+Expo Router owns the routes. The root layout loads fonts, restores the auth session, shows sign-in when needed, runs bootstrap, then mounts the stack. Below 768px the destinations use the bottom tab bar. From 768px a left sidebar stays visible.
 
-Copy goes through i18next. `expo-localization` picks Vietnamese when that is the device language, and English otherwise. A later choice in Settings is stored in the settings table and applied with `changeLanguage`, so the open screens update immediately.
-
-Reanimated drives the experience bar. Gesture Handler wraps the root so later gestures have a host.
-
-Web SQLite needs the Metro setup in `metro.config.js`: `.wasm` is an asset, and the dev server sends the cross-origin isolation headers SharedArrayBuffer requires. The same headers are on the Expo Router plugin for a hosted web build. Native SQLite does not use that file.
+Copy goes through i18next. Language is stored in the per-account `settings` table after the character exists.
 
 ## Why there is no query library
 
-The working set is one save, already in memory after startup. A server cache would not describe it. Commands update the stores at the same moment they commit, which keeps the screen and the database on the same result.
+The working set is one save, already in memory after startup. Commands update the stores when they finish writing, which keeps the screen and the cloud save on the same result.

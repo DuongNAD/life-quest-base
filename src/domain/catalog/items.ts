@@ -70,17 +70,3 @@ export function findCatalogItem(itemId: string): EquipmentDefinition | undefined
   return BY_ID.get(itemId);
 }
 
-/** Rows that keep the items table able to satisfy foreign keys. Names shown in the app come from locales. */
-export function equipmentCatalogInsertSql(): string {
-  return EQUIPMENT_CATALOG.map((item) => {
-    const bonus = item.statBonuses;
-    return `INSERT OR IGNORE INTO items (
-      id, name, description, rarity, slot,
-      strength_bonus, vitality_bonus, intelligence_bonus, agility_bonus, wisdom_bonus, gold_value
-    ) VALUES (
-      '${item.id}', '${item.id}', '', '${item.rarity}', '${item.slot}',
-      ${bonus.strength}, ${bonus.vitality}, ${bonus.intelligence}, ${bonus.agility}, ${bonus.wisdom},
-      ${item.price}
-    );`;
-  }).join('\n');
-}

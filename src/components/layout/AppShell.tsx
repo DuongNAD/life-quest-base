@@ -10,7 +10,8 @@ import { colors } from '@/theme';
 export function AppShell({ children }: { children: ReactNode }) {
   const { isMobile } = useLayoutMode();
   const pathname = usePathname();
-  const showSidebar = !isMobile && !pathname.startsWith('/onboarding');
+  const showSidebar =
+    !isMobile && !pathname.startsWith('/onboarding') && !pathname.startsWith('/auth');
 
   return (
     <View style={styles.root}>

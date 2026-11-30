@@ -32,24 +32,24 @@ async function assignOnce(now: Date): Promise<{
   occurrences: QuestOccurrence[];
 }> {
   const db = await getDatabase();
-  const quests = await listQuests(db);
+  const quests = await listQuests();
   const plan = planSystemQuestChanges(quests, now, nowIso(), createId);
 
   if (plan.created.length > 0 || plan.updated.length > 0) {
     await db.withTransactionAsync(async () => {
       for (const quest of plan.created) {
-        await insertQuest(db, quest);
+        await insertQuest(quest);
       }
       for (const quest of plan.updated) {
-        await saveQuest(db, quest);
+        await saveQuest(quest);
       }
     });
   }
 
-  const next = plan.created.length > 0 || plan.updated.length > 0 ? await listQuests(db) : quests;
+  const next = plan.created.length > 0 || plan.updated.length > 0 ? await listQuests() : quests;
   const [occurrences, completions] = await Promise.all([
     syncQuestOccurrences(next),
-    listQuestCompletions(db),
+    listQuestCompletions(),
   ]);
   useQuestStore.getState().setLog(next, occurrences, completions);
   return { quests: next, occurrences };

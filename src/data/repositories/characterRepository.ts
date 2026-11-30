@@ -1,5 +1,5 @@
-import type { Database } from '@/data/db/client';
 import { PersistenceError } from '@/data/errors';
+import { supabase, throwIfError } from '@/data/supabase/client';
 import { parseCharacter } from '@/domain/schemas';
 import type { Character, CharacterSkill } from '@/domain/types';
 
@@ -45,141 +45,137 @@ function toCharacter(row: CharacterRow): Character {
   });
 }
 
-export async function getCharacterByPlayerId(
-  db: Database,
-  playerId: string,
-): Promise<Character> {
-  const row = await db.getFirstAsync<CharacterRow>(
-    `SELECT id, player_id, name, class_id, avatar_id, level, experience, unspent_stat_points,
-            unspent_skill_points, strength, vitality, intelligence, agility, wisdom,
-            created_at, updated_at
-     FROM characters
-     WHERE player_id = ?`,
-    playerId,
-  );
-  if (!row) {
+export async function getCharacterByPlayerId(playerId: string): Promise<Character> {
+  const { data, error } = await supabase
+    .from('characters')
+    .select(
+      'id, player_id, name, class_id, avatar_id, level, experience, unspent_stat_points, unspent_skill_points, strength, vitality, intelligence, agility, wisdom, created_at, updated_at',
+    )
+    .eq('player_id', playerId)
+    .maybeSingle();
+  throwIfError(error, 'Could not load the character save.');
+  if (!data) {
     throw new PersistenceError('No character save exists.');
   }
-  return toCharacter(row);
+  return toCharacter(data as CharacterRow);
 }
 
-export async function saveCharacter(db: Database, character: Character): Promise<void> {
-  const result = await db.runAsync(
-    `UPDATE characters
-     SET name = ?, class_id = ?, avatar_id = ?, level = ?, experience = ?, unspent_stat_points = ?,
-         unspent_skill_points = ?, strength = ?, vitality = ?, intelligence = ?, agility = ?,
-         wisdom = ?, updated_at = ?
-     WHERE id = ?`,
-    character.name,
-    character.classId,
-    character.avatarId,
-    character.level,
-    character.experience,
-    character.unspentStatPoints,
-    character.unspentSkillPoints,
-    character.stats.strength,
-    character.stats.vitality,
-    character.stats.intelligence,
-    character.stats.agility,
-    character.stats.wisdom,
-    character.updatedAt,
-    character.id,
-  );
-  if (result.changes !== 1) {
+export async function saveCharacter(character: Character): Promise<void> {
+  const { data, error } = await supabase
+    .from('characters')
+    .update({
+      name: character.name,
+      class_id: character.classId,
+      avatar_id: character.avatarId,
+      level: character.level,
+      experience: character.experience,
+      unspent_stat_points: character.unspentStatPoints,
+      unspent_skill_points: character.unspentSkillPoints,
+      strength: character.stats.strength,
+      vitality: character.stats.vitality,
+      intelligence: character.stats.intelligence,
+      agility: character.stats.agility,
+      wisdom: character.stats.wisdom,
+      updated_at: character.updatedAt,
+    })
+    .eq('id', character.id)
+    .select('id');
+  throwIfError(error, 'The character save could not be updated.');
+  if (!data?.length) {
     throw new PersistenceError('The character save could not be updated.');
   }
 }
 
-export async function insertCharacter(db: Database, character: Character): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO characters (
-       id, player_id, name, class_id, avatar_id, level, experience, unspent_stat_points,
-       unspent_skill_points, strength, vitality, intelligence, agility, wisdom, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    character.id,
-    character.playerId,
-    character.name,
-    character.classId,
-    character.avatarId,
-    character.level,
-    character.experience,
-    character.unspentStatPoints,
-    character.unspentSkillPoints,
-    character.stats.strength,
-    character.stats.vitality,
-    character.stats.intelligence,
-    character.stats.agility,
-    character.stats.wisdom,
-    character.createdAt,
-    character.updatedAt,
-  );
+export async function insertCharacter(character: Character): Promise<void> {
+  const { error } = await supabase.from('characters').insert({
+    id: character.id,
+    player_id: character.playerId,
+    name: character.name,
+    class_id: character.classId,
+    avatar_id: character.avatarId,
+    level: character.level,
+    experience: character.experience,
+    unspent_stat_points: character.unspentStatPoints,
+    unspent_skill_points: character.unspentSkillPoints,
+    strength: character.stats.strength,
+    vitality: character.stats.vitality,
+    intelligence: character.stats.intelligence,
+    agility: character.stats.agility,
+    wisdom: character.stats.wisdom,
+    created_at: character.createdAt,
+    updated_at: character.updatedAt,
+  });
+  throwIfError(error, 'Could not create the character save.');
 }
 
-export async function listCharacterSkills(db: Database, characterId: string): Promise<CharacterSkill[]> {
-  const rows = await db.getAllAsync<{
-    character_id: string;
-    skill_id: string;
-    skill_level: number;
-    unlocked_at: string;
-  }>(
-    `SELECT character_id, skill_id, skill_level, unlocked_at
-     FROM character_skills
-     WHERE character_id = ?`,
-    characterId,
-  );
-  return rows.map((row) => ({
-    characterId: row.character_id,
-    skillId: row.skill_id,
-    level: row.skill_level ?? 1,
-    unlockedAt: row.unlocked_at,
+export async function listCharacterSkills(characterId: string): Promise<CharacterSkill[]> {
+  const { data, error } = await supabase
+    .from('character_skills')
+    .select('character_id, skill_id, skill_level, unlocked_at')
+    .eq('character_id', characterId);
+  throwIfError(error, 'Could not load character skills.');
+  return (data ?? []).map((row) => ({
+    characterId: row.character_id as string,
+    skillId: row.skill_id as string,
+    level: (row.skill_level as number) ?? 1,
+    unlockedAt: row.unlocked_at as string,
   }));
 }
 
-export async function upsertCharacterSkill(db: Database, skill: CharacterSkill): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO character_skills (character_id, skill_id, unlocked_at, skill_level)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(character_id, skill_id) DO UPDATE SET
-       skill_level = excluded.skill_level`,
-    skill.characterId,
-    skill.skillId,
-    skill.unlockedAt,
-    skill.level,
+export async function upsertCharacterSkill(skill: CharacterSkill): Promise<void> {
+  const { error } = await supabase.from('character_skills').upsert(
+    {
+      character_id: skill.characterId,
+      skill_id: skill.skillId,
+      unlocked_at: skill.unlockedAt,
+      skill_level: skill.level,
+    },
+    { onConflict: 'character_id,skill_id' },
   );
+  throwIfError(error, 'Could not save the skill.');
 }
 
 /** @deprecated Prefer upsertCharacterSkill for ranked skills. */
-export async function insertCharacterSkill(db: Database, skill: CharacterSkill): Promise<void> {
-  await upsertCharacterSkill(db, { ...skill, level: skill.level ?? 1 });
+export async function insertCharacterSkill(skill: CharacterSkill): Promise<void> {
+  await upsertCharacterSkill({ ...skill, level: skill.level ?? 1 });
 }
 
-export async function listEquippedActiveSkills(db: Database, characterId: string): Promise<string[]> {
-  const rows = await db.getAllAsync<{ skill_id: string; slot: number }>(
-    `SELECT skill_id, slot
-     FROM character_equipped_skills
-     WHERE character_id = ?
-     ORDER BY slot ASC`,
-    characterId,
-  );
-  return rows.map((row) => row.skill_id);
+export async function listEquippedActiveSkills(characterId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('character_equipped_skills')
+    .select('skill_id, slot')
+    .eq('character_id', characterId)
+    .order('slot', { ascending: true });
+  throwIfError(error, 'Could not load equipped skills.');
+  return (data ?? []).map((row) => row.skill_id as string);
 }
 
 export async function saveEquippedActiveSkills(
-  db: Database,
   characterId: string,
   skillIds: readonly string[],
 ): Promise<void> {
-  await db.runAsync(`DELETE FROM character_equipped_skills WHERE character_id = ?`, characterId);
-  for (let slot = 0; slot < skillIds.length; slot += 1) {
-    const skillId = skillIds[slot];
-    if (!skillId) {
-      continue;
-    }
-    await db.runAsync(
-      `INSERT INTO character_equipped_skills (character_id, skill_id, slot) VALUES (?, ?, ?)`,
-      characterId,
-      skillId,
-      slot,
-    );
+  const { error: deleteError } = await supabase
+    .from('character_equipped_skills')
+    .delete()
+    .eq('character_id', characterId);
+  throwIfError(deleteError, 'Could not clear equipped skills.');
+
+  const rows = skillIds
+    .map((skillId, slot) =>
+      skillId
+        ? {
+            character_id: characterId,
+            skill_id: skillId,
+            slot,
+          }
+        : null,
+    )
+    .filter((row): row is { character_id: string; skill_id: string; slot: number } => row !== null);
+
+  if (rows.length === 0) {
+    return;
   }
+
+  const { error } = await supabase.from('character_equipped_skills').insert(rows);
+  throwIfError(error, 'Could not save equipped skills.');
 }

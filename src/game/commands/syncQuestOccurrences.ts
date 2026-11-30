@@ -8,8 +8,8 @@ export async function syncQuestOccurrences(
   knownQuests?: readonly Quest[],
 ): Promise<QuestOccurrence[]> {
   const db = await getDatabase();
-  const quests = knownQuests ? [...knownQuests] : await listQuests(db);
-  const existing = await listOccurrences(db);
+  const quests = knownQuests ? [...knownQuests] : await listQuests();
+  const existing = await listOccurrences();
   const missing = planOccurrences(quests, existing, new Date(), createId);
   if (missing.length === 0) {
     return existing;
@@ -17,9 +17,9 @@ export async function syncQuestOccurrences(
 
   await db.withTransactionAsync(async () => {
     for (const occurrence of missing) {
-      await insertOccurrence(db, occurrence);
+      await insertOccurrence(occurrence);
     }
   });
 
-  return listOccurrences(db);
+  return listOccurrences();
 }

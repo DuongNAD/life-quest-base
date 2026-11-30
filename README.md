@@ -1,8 +1,6 @@
 # LifeQuest
 
-**LifeQuest** is a local-first dark fantasy RPG for real-life effort. Turn daily activities into quests, earn EXP and gold, level up a character, unlock skills on a branching tree, buy equipment, clear a Story campaign, and track achievements — all offline on the device.
-
-No accounts. No backend. One save in SQLite.
+**LifeQuest** is a dark fantasy RPG for real-life effort. Turn daily activities into quests, earn EXP and gold, level up a character, unlock skills on a branching tree, buy equipment, clear a Story campaign, and track achievements — with a **cloud save per account** (Supabase Auth + Postgres).
 
 <table>
   <tr>
@@ -17,6 +15,7 @@ No accounts. No backend. One save in SQLite.
 
 ## Features
 
+- **Accounts** — email sign-in / sign-up; one character save per account
 - **Character creation** — Warrior, Mage, Assassin, Ranger
 - **Quests** — Daily, Weekly, Side, Main Story (chapters lock until the previous one is done), and custom quests
 - **Story campaign** — 5 chapters of turn combat (Attack / Skill / Run) with equipped active skills
@@ -37,7 +36,7 @@ No accounts. No backend. One save in SQLite.
 | Language | TypeScript (strict) |
 | Routing | Expo Router (file-based) |
 | State | Zustand |
-| Persistence | expo-sqlite (local save) |
+| Auth & DB | Supabase Auth + Postgres (RLS per account) |
 | Validation | Zod |
 | i18n | i18next / react-i18next |
 | Motion | Reanimated + Gesture Handler |
@@ -55,6 +54,7 @@ app/                      Expo Router routes
   settings.tsx
 src/
   features/               Screen UI by destination
+    auth/                 Sign-in / sign-up
     campaign/             Story road + battle
     character/            Profile, loadout, skill tree, attributes
     quests/               Log, story board, board, forms
@@ -62,11 +62,13 @@ src/
   domain/                 Pure rules & catalogs (no I/O)
     catalog/              Classes, skills, campaign, items, system quests
     services/             Level, combat, skills, quests, stats, …
-  data/                   SQLite client, migrations, repositories
+  data/                   Supabase client + repositories
+    supabase/             createClient, requireUserId
+    repositories/         players, characters, quests, …
   game/                   Commands + bootstrap (write path)
     commands/             completeQuest, campaign, skills, …
     skills/               Adventure unlock sync
-  stores/                 Zustand (hydrated from SQLite)
+  stores/                 Zustand (hydrated after sign-in)
   components/             Shared UI, tab bar, sidebar
   locales/                en / vi
   layout/                 Breakpoints (mobile / tablet / desktop)
@@ -75,12 +77,13 @@ docs/                     Product, rules, architecture, Android, screenshots
 scripts/                  check-game-rules.ts
 ```
 
-Writes go: **Screen → game command → domain service → repository (transaction) → Zustand**. Screens read stores only.
+Writes go: **Screen → game command → domain service → repository (Supabase) → Zustand**. Screens read stores only.
 
 ## Requirements
 
 - **Node.js** 20+ (Demo v1 verified on Node.js 22)
 - **npm** (ships with Node)
+- A Supabase project (this repo ships defaults for the LifeQuest project; override via `.env`)
 - Optional: Expo Go / Android emulator / iOS Simulator for native targets
 - Optional: Expo account + EAS CLI for Android APK cloud builds
 
@@ -89,6 +92,7 @@ Writes go: **Screen → game command → domain service → repository (transact
 ```bash
 git clone git@github.com:Sotatek-HieuPham5/quest-life-sotatek.git LifeQuest
 cd LifeQuest
+cp .env.example .env   # set EXPO_PUBLIC_SUPABASE_URL + EXPO_PUBLIC_SUPABASE_ANON_KEY if needed
 npm install
 ```
 
@@ -114,7 +118,7 @@ npm run android
 npm run ios
 ```
 
-First launch with an empty database opens onboarding. An existing local save opens on Home.
+First launch asks you to **sign in or create an account**. A new account goes through onboarding; an existing cloud save opens on Home.
 
 ## Scripts
 
@@ -151,11 +155,12 @@ Full steps: [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md).
 
 ## Save data
 
-- Database file: `lifequest.db` (via expo-sqlite)
-- Migrations through `PRAGMA user_version` (campaign progress, skill ranks, equipped actives)
-- Web and Android saves are **separate**
-- Closing and reopening the app keeps progress
-- Updating the APK with the same package id does not wipe the save (migrations still apply)
+- Sign in / sign up with email (Supabase Auth)
+- Game rows live in Postgres with RLS (`auth.uid()` = `player_id`)
+- One character save per account; old local SQLite saves are **not** migrated
+- Env: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (see `.env.example`)
+- Sign out from Settings; the next launch returns to the auth screen
+- Project dashboard: [LifeQuest on Supabase](https://supabase.com/dashboard/project/gnzpslrjtdqrktpdcwec)
 
 ## License
 

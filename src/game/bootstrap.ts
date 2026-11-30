@@ -1,5 +1,3 @@
-import { getDatabase } from '@/data/db/client';
-import { migrate } from '@/data/db/migrate';
 import {
   getCharacterByPlayerId,
   listCharacterSkills,
@@ -8,49 +6,52 @@ import {
 import { getInventory, listItems } from '@/data/repositories/inventoryRepository';
 import { findPlayer } from '@/data/repositories/playerRepository';
 import { listUnlockedAchievements } from '@/data/repositories/progressRepository';
+import { getSetting } from '@/data/repositories/settingsRepository';
 import { assignSystemQuests } from '@/game/commands/assignSystemQuests';
 import { loadCampaignProgress } from '@/game/commands/loadCampaignProgress';
 import { syncAdventureSkills } from '@/game/skills/syncAdventureSkills';
-import { getSetting } from '@/data/repositories/settingsRepository';
 import { applySavedLanguage, i18n, isAppLanguage } from '@/i18n';
 import { nowIso } from '@/lib/time';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useProgressStore } from '@/stores/progressStore';
 import { useSessionStore } from '@/stores/sessionStore';
-import { useSkillStore } from '@/stores/skillStore';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { useSkillStore } from '@/stores/skillStore';
 
 let bootstrapPromise: Promise<void> | null = null;
 
 async function bootstrapOnce(): Promise<void> {
-  const db = await getDatabase();
-  await migrate(db);
-
-  const savedLanguage = await getSetting(db, 'language');
-  if (isAppLanguage(savedLanguage)) {
-    await applySavedLanguage(savedLanguage);
-  } else if (isAppLanguage(i18n.language)) {
-    useSettingsStore.getState().setLanguage(i18n.language);
-  }
-
-  const player = await findPlayer(db);
+  const player = await findPlayer();
   if (!player || !player.onboardingCompleted) {
     useSessionStore.getState().setNeedsOnboarding(true);
     return;
   }
 
+  try {
+    const savedLanguage = await getSetting('language');
+    if (isAppLanguage(savedLanguage)) {
+      await applySavedLanguage(savedLanguage);
+    } else if (isAppLanguage(i18n.language)) {
+      useSettingsStore.getState().setLanguage(i18n.language);
+    }
+  } catch {
+    if (isAppLanguage(i18n.language)) {
+      useSettingsStore.getState().setLanguage(i18n.language);
+    }
+  }
+
   const [character, inventory, items, unlockedAchievements] = await Promise.all([
-    getCharacterByPlayerId(db, player.id),
-    getInventory(db, player.id),
-    listItems(db),
-    listUnlockedAchievements(db, player.id),
+    getCharacterByPlayerId(player.id),
+    getInventory(player.id),
+    listItems(),
+    listUnlockedAchievements(player.id),
   ]);
   await assignSystemQuests();
 
-  const ownedSkills = await listCharacterSkills(db, character.id);
-  const adventure = await syncAdventureSkills(db, character, ownedSkills, nowIso());
-  const equippedActiveIds = await listEquippedActiveSkills(db, character.id);
+  const ownedSkills = await listCharacterSkills(character.id);
+  const adventure = await syncAdventureSkills(character, ownedSkills, nowIso());
+  const equippedActiveIds = await listEquippedActiveSkills(character.id);
 
   usePlayerStore.getState().setProfile(player, character);
   useSkillStore.getState().setSkills(adventure.skills);
@@ -67,4 +68,8 @@ export function bootstrapGame(): Promise<void> {
     throw error;
   });
   return bootstrapPromise;
+}
+
+export function resetBootstrap(): void {
+  bootstrapPromise = null;
 }

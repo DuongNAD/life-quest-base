@@ -2947,9 +2947,7 @@ checkAchievementRules();
 checkCampaignRules();
 checkCompletionRollback()
   .then(() => checkProgressPersistence())
-  .then(() => checkRewardBackfill())
-  .then(() => checkEquipmentPersistence())
-  .then(() => checkAchievementPersistence())
+  // Local SQLite migration fixtures removed after the Supabase cutover.
   .then(() => {
     console.log('Game rules checked.');
   })

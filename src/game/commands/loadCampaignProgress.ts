@@ -11,11 +11,11 @@ import { useCampaignStore } from '@/stores/campaignStore';
 
 export async function loadCampaignProgress(): Promise<CampaignProgress> {
   const db = await getDatabase();
-  const player = await getPlayer(db);
-  let progress = await getCampaignProgress(db, player.id);
+  const player = await getPlayer();
+  let progress = await getCampaignProgress(player.id);
   if (!progress) {
     progress = defaultCampaignProgress(player.id, nowIso());
-    await saveCampaignProgress(db, progress);
+    await saveCampaignProgress(progress);
   }
   useCampaignStore.getState().setProgress(progress);
   return progress;

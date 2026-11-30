@@ -8,6 +8,8 @@ import { Panel } from '@/components/ui/Panel';
 import { Screen } from '@/components/ui/Screen';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { LanguagePicker } from '@/features/settings/LanguagePicker';
+import { useAuthStore } from '@/stores/authStore';
+import { useSessionStore } from '@/stores/sessionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { colors } from '@/theme';
 
@@ -15,7 +17,9 @@ export default function SettingsRoute() {
   const { t } = useTranslation();
   const router = useRouter();
   const language = useSettingsStore((state) => state.language);
+  const signOut = useAuthStore((state) => state.signOut);
   const [confirmed, setConfirmed] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const languageName = language === 'vi' ? t('settings.vietnamese') : t('settings.english');
 
@@ -34,6 +38,20 @@ export default function SettingsRoute() {
           </AppText>
         ) : null}
       </Panel>
+      <Button
+        label={signingOut ? t('auth.working') : t('auth.signOut')}
+        tone="secondary"
+        onPress={() => {
+          setSigningOut(true);
+          void signOut()
+            .then(() => {
+              useSessionStore.getState().setNeedsOnboarding(true);
+            })
+            .finally(() => {
+              setSigningOut(false);
+            });
+        }}
+      />
       <Button
         label={t('onboarding.back')}
         tone="secondary"

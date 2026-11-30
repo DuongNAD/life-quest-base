@@ -1,17 +1,16 @@
 # LifeQuest agent guide
 
-LifeQuest is a single-player, offline RPG for real-life effort. This file is the working agreement for code in this repository.
+LifeQuest is a single-player RPG for real-life effort with a per-account cloud save. This file is the working agreement for code in this repository.
 
 ## Stack
 
 - Expo SDK 58, React Native, TypeScript strict
 - Expo Router for the five tabs
 - Zustand for in-memory game state
-- expo-sqlite for the save
+- Supabase Auth + Postgres (RLS) for the save
 - Zod at the persistence and catalog boundary
 - React Native Reanimated and Gesture Handler
-- No backend, authentication, or remote API
-- TanStack Query is not used. The save is local and the stores are the cache.
+- TanStack Query is not used. Repositories write to Supabase; stores are the cache.
 
 ## Layout
 
@@ -21,7 +20,7 @@ src/components/ui        Reusable visual primitives
 src/components/navigation
 src/features/<feature>   Screen composition for one tab
 src/domain               Types, catalogs, and pure game rules
-src/data                 SQLite, migrations, and repositories
+src/data                 Supabase client and repositories
 src/game                 Bootstrap and commands that commit a rule
 src/i18n                 Language detection and persistence
 src/locales              English and Vietnamese catalogs
@@ -37,7 +36,7 @@ Import application code with the `@/` alias, which maps to `src/`.
 
 - Do not calculate experience, levels, rewards, stats, skills, or achievements inside a screen.
 - Domain services in `src/domain/services` are pure. They do not read the database or stores.
-- Screens read Zustand. They do not write SQLite.
+- Screens read Zustand. They do not call Supabase or repositories directly.
 - A change to the save goes through a command in `src/game/commands`. The command calls a domain service, writes in one transaction, then updates the stores. `completeQuest` is the pattern.
 - Parse rows and catalogs with the Zod schemas in `src/domain/schemas.ts` before they become domain objects.
 - Do not use `any`. Prefer a named type or a narrow `unknown` at a boundary.

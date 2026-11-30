@@ -22,14 +22,14 @@ export async function equipItem(itemId: string): Promise<EquipResult> {
   } = { result: null, settlement: null };
 
   await db.withTransactionAsync(async () => {
-    const player = await getPlayer(db);
-    const character = await getCharacterByPlayerId(db, player.id);
-    const inventory = await getInventory(db, player.id);
-    const skills = await listCharacterSkills(db, character.id);
+    const player = await getPlayer();
+    const character = await getCharacterByPlayerId(player.id);
+    const inventory = await getInventory(player.id);
+    const skills = await listCharacterSkills(character.id);
     const result = equipItemRecord(inventory, itemId);
-    await saveEquipment(db, result.inventory.equipment);
+    await saveEquipment(result.inventory.equipment);
     const unlockedAt = nowIso();
-    const settlement = await settleAchievements(db, {
+    const settlement = await settleAchievements({
       player,
       character,
       completions: [],

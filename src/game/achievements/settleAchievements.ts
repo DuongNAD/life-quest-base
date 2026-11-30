@@ -1,4 +1,3 @@
-import type { Database } from '@/data/db/client';
 import { saveCharacter } from '@/data/repositories/characterRepository';
 import { savePlayer } from '@/data/repositories/playerRepository';
 import {
@@ -37,21 +36,18 @@ export interface AchievementSettlement {
  * Evaluates one scope, stores each new milestone with the reward copied at unlock time,
  * then grants that reward. It does not evaluate again after the grant.
  */
-export async function settleAchievements(
-  db: Database,
-  input: {
-    player: Player;
-    character: Character;
-    completions: readonly QuestCompletion[];
-    skills: readonly CharacterSkill[];
-    ownedItemIds: readonly string[];
-    equippedSlots: number;
-    scope: AchievementScope;
-    now: Date;
-    unlockedAt: string;
-  },
-): Promise<AchievementSettlement> {
-  const existing = await listUnlockedAchievements(db, input.player.id);
+export async function settleAchievements(input: {
+  player: Player;
+  character: Character;
+  completions: readonly QuestCompletion[];
+  skills: readonly CharacterSkill[];
+  ownedItemIds: readonly string[];
+  equippedSlots: number;
+  scope: AchievementScope;
+  now: Date;
+  unlockedAt: string;
+}): Promise<AchievementSettlement> {
+  const existing = await listUnlockedAchievements(input.player.id);
   const facts: CompletionFact[] = input.completions.map((completion) => ({
     questId: completion.questId,
     questType: completion.recordedQuestType,
@@ -82,14 +78,14 @@ export async function settleAchievements(
     experienceAwarded: grant.experience,
   }));
   if (grants.length > 0) {
-    await savePlayer(db, rewarded.player);
-    await saveCharacter(db, rewarded.character);
+    await savePlayer(rewarded.player);
+    await saveCharacter(rewarded.character);
     for (const row of unlocks) {
-      await insertUnlockedAchievement(db, row);
+      await insertUnlockedAchievement(row);
     }
   }
   if (input.scope === 'quest') {
-    await saveAchievementStreak(db, {
+    await saveAchievementStreak({
       playerId: input.player.id,
       dailyStreak: activeDailyStreak(facts, input.now),
       dailyLastPeriod: latestDailyPeriod(facts),
@@ -97,12 +93,7 @@ export async function settleAchievements(
       weeklyLastPeriod: latestWeeklyPeriod(facts),
     });
   }
-  const adventure = await syncAdventureSkills(
-    db,
-    rewarded.character,
-    input.skills,
-    input.unlockedAt,
-  );
+  const adventure = await syncAdventureSkills(rewarded.character, input.skills, input.unlockedAt);
   return {
     player: rewarded.player,
     character: rewarded.character,

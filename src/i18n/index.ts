@@ -2,7 +2,7 @@ import { getLocales } from 'expo-localization';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
-import { getDatabase } from '@/data/db/client';
+import { findPlayer } from '@/data/repositories/playerRepository';
 import { setSetting } from '@/data/repositories/settingsRepository';
 import type { AppLanguage } from '@/i18n/languages';
 import { isAppLanguage } from '@/i18n/languages';
@@ -30,8 +30,11 @@ export async function applySavedLanguage(language: AppLanguage): Promise<void> {
 
 export async function setAppLanguage(language: AppLanguage): Promise<void> {
   await applySavedLanguage(language);
-  const db = await getDatabase();
-  await setSetting(db, 'language', language);
+  const player = await findPlayer().catch(() => null);
+  if (!player) {
+    return;
+  }
+  await setSetting('language', language);
 }
 
 export { i18n, isAppLanguage };

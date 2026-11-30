@@ -20,11 +20,11 @@ export async function reviseCharacterProfile(input: {
   };
 
   await db.withTransactionAsync(async () => {
-    const player = await getPlayer(db);
-    const character = await getCharacterByPlayerId(db, player.id);
+    const player = await getPlayer();
+    const character = await getCharacterByPlayerId(player.id);
     const next = reviseCharacterProfileRecord(player, character, input, updatedAt);
-    await savePlayer(db, next.player);
-    await saveCharacter(db, next.character);
+    await savePlayer(next.player);
+    await saveCharacter(next.character);
     published.player = next.player;
     published.character = next.character;
   });

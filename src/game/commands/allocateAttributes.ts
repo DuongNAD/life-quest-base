@@ -30,12 +30,12 @@ export async function allocateAttributes(spend: AttributeSpend): Promise<void> {
   };
 
   await db.withTransactionAsync(async () => {
-    const player = await getPlayer(db);
-    const character = await getCharacterByPlayerId(db, player.id);
-    const skills = await listCharacterSkills(db, character.id);
+    const player = await getPlayer();
+    const character = await getCharacterByPlayerId(player.id);
+    const skills = await listCharacterSkills(character.id);
     const next = allocateAttributePoints(character, spend, updatedAt);
-    await saveCharacter(db, next);
-    const settlement = await settleAchievements(db, {
+    await saveCharacter(next);
+    const settlement = await settleAchievements({
       player,
       character: next,
       completions: [],

@@ -15,7 +15,9 @@ import { useTranslation } from 'react-i18next';
 
 import { AppShell } from '@/components/layout/AppShell';
 import { BootMessage } from '@/components/ui/BootMessage';
-import { bootstrapGame } from '@/game/bootstrap';
+import { AuthScreen } from '@/features/auth/AuthScreen';
+import { bootstrapGame, resetBootstrap } from '@/game/bootstrap';
+import { initAuthListener, useAuthStore } from '@/stores/authStore';
 import { fontAssets } from '@/theme/fonts';
 import { colors } from '@/theme/tokens';
 
@@ -37,6 +39,8 @@ const navigationTheme = {
 export default function RootLayout() {
   const { t } = useTranslation();
   const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const authReady = useAuthStore((state) => state.ready);
+  const session = useAuthStore((state) => state.session);
   const [booted, setBooted] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -48,14 +52,25 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
+    void initAuthListener();
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !session) {
+      setBooted(false);
+      setBootError(null);
+      return;
+    }
+
     let active = true;
+    resetBootstrap();
     bootstrapGame()
       .then(() => {
         if (active) {
           setBooted(true);
         }
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (!active) {
           return;
         }
@@ -65,17 +80,18 @@ export default function RootLayout() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [authReady, session, attempt]);
 
   const fontMessage = fontError ? t('notifications.fontsFailed') : null;
   const errorMessage = fontMessage ?? (bootError ? t('notifications.saveFailed') : null);
-  const ready = fontsLoaded && booted && !errorMessage;
+  const waitingAuth = fontsLoaded && authReady && !session;
+  const ready = fontsLoaded && authReady && Boolean(session) && booted && !errorMessage;
 
   useEffect(() => {
-    if (ready || errorMessage) {
+    if (ready || errorMessage || waitingAuth) {
       SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [ready, errorMessage]);
+  }, [ready, errorMessage, waitingAuth]);
 
   if (errorMessage) {
     return (
@@ -96,6 +112,26 @@ export default function RootLayout() {
           }
         />
       </View>
+    );
+  }
+
+  if (!fontsLoaded || !authReady) {
+    return <View style={styles.boot} />;
+  }
+
+  if (!session) {
+    return (
+      <GestureHandlerRootView style={styles.root}>
+        <SafeAreaProvider>
+          <StatusBar style="light" />
+          <AuthScreen
+            onAuthenticated={() => {
+              setBooted(false);
+              setAttempt((value) => value + 1);
+            }}
+          />
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     );
   }
 

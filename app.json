@@ -36,7 +36,6 @@
           }
         }
       ],
-      "expo-sqlite",
       "expo-font",
       [
         "expo-splash-screen",

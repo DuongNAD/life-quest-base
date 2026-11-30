@@ -55,14 +55,14 @@ export async function completeQuest(questId: string): Promise<QuestRewardNotice>
   } = { outcome: null };
 
   await db.withTransactionAsync(async () => {
-    const player = await getPlayer(db);
-    const character = await getCharacterByPlayerId(db, player.id);
-    const quest = await getQuestById(db, questId);
+    const player = await getPlayer();
+    const character = await getCharacterByPlayerId(player.id);
+    const quest = await getQuestById(questId);
     if (!quest) {
       throw new DomainError('not_found');
     }
-    const quests = await listQuests(db);
-    const occurrences = await listOccurrences(db);
+    const quests = await listQuests();
+    const occurrences = await listOccurrences();
     let occurrence: QuestOccurrence | null = null;
 
     if (quest.recurrence !== 'none') {
@@ -80,13 +80,13 @@ export async function completeQuest(questId: string): Promise<QuestRewardNotice>
           createdAt: completedAt,
           completedAt: null,
         };
-        await insertOccurrence(db, occurrence);
+        await insertOccurrence(occurrence);
       }
     }
 
-    const ownedSkills = await listCharacterSkills(db, character.id);
-    const questsCompletedBefore = await countCompletedQuests(db);
-    const completions = await listQuestCompletions(db);
+    const ownedSkills = await listCharacterSkills(character.id);
+    const questsCompletedBefore = await countCompletedQuests();
+    const completions = await listQuestCompletions();
     const result = resolveQuestCompletion({
       quest,
       player,
@@ -101,22 +101,22 @@ export async function completeQuest(questId: string): Promise<QuestRewardNotice>
       occurrences,
     });
 
-    await savePlayer(db, result.player);
-    await saveCharacter(db, result.character);
-    await saveQuest(db, result.quest);
+    await savePlayer(result.player);
+    await saveCharacter(result.character);
+    await saveQuest(result.quest);
     if (result.occurrence) {
-      await saveOccurrence(db, result.occurrence);
+      await saveOccurrence(result.occurrence);
     }
-    await insertQuestCompletion(db, result.completion);
+    await insertQuestCompletion(result.completion);
     const withCompletion = quests.map((item) => (item.id === result.quest.id ? result.quest : item));
     const plan = planSystemQuestChanges(withCompletion, now, completedAt, createId);
     for (const created of plan.created) {
-      await insertQuest(db, created);
+      await insertQuest(created);
     }
     for (const updated of plan.updated) {
-      await saveQuest(db, updated);
+      await saveQuest(updated);
     }
-    const settlement = await settleAchievements(db, {
+    const settlement = await settleAchievements({
       player: result.player,
       character: result.character,
       completions: [...completions, result.completion],
@@ -151,9 +151,9 @@ export async function completeQuest(questId: string): Promise<QuestRewardNotice>
   }
   useProgressStore.getState().addUnlocked(outcome.unlocks);
   const [nextQuests, nextOccurrences, nextCompletions] = await Promise.all([
-    listQuests(db),
-    listOccurrences(db),
-    listQuestCompletions(db),
+    listQuests(),
+    listOccurrences(),
+    listQuestCompletions(),
   ]);
   useQuestStore.getState().setLog(nextQuests, nextOccurrences, nextCompletions);
   const notice = questRewardNotice(

@@ -1,5 +1,5 @@
-import type { Database } from '@/data/db/client';
 import { PersistenceError } from '@/data/errors';
+import { supabase, throwIfError } from '@/data/supabase/client';
 import { parseEquipment, parseInventoryEntry, parseItem } from '@/domain/schemas';
 import type { Equipment, InventoryEntry, Item, PlayerInventory } from '@/domain/types';
 
@@ -69,73 +69,75 @@ function toEquipment(row: EquipmentRow): Equipment {
   });
 }
 
-export async function listItems(db: Database): Promise<Item[]> {
-  const rows = await db.getAllAsync<ItemRow>(
-    `SELECT id, name, description, rarity, slot, strength_bonus, vitality_bonus,
-            intelligence_bonus, agility_bonus, wisdom_bonus, gold_value
-     FROM items
-     ORDER BY name COLLATE NOCASE`,
-  );
-  return rows.map((row) => toItem(row));
+export async function listItems(): Promise<Item[]> {
+  const { data, error } = await supabase
+    .from('items')
+    .select(
+      'id, name, description, rarity, slot, strength_bonus, vitality_bonus, intelligence_bonus, agility_bonus, wisdom_bonus, gold_value',
+    )
+    .order('name', { ascending: true });
+  throwIfError(error, 'Could not load the item catalog.');
+  return (data ?? []).map((row) => toItem(row as ItemRow));
 }
 
-export async function getInventory(db: Database, playerId: string): Promise<PlayerInventory> {
-  const equipmentRow = await db.getFirstAsync<EquipmentRow>(
-    `SELECT player_id, weapon_item_id, armor_item_id, accessory_item_id
-     FROM equipment
-     WHERE player_id = ?`,
-    playerId,
-  );
+export async function getInventory(playerId: string): Promise<PlayerInventory> {
+  const { data: equipmentRow, error: equipmentError } = await supabase
+    .from('equipment')
+    .select('player_id, weapon_item_id, armor_item_id, accessory_item_id')
+    .eq('player_id', playerId)
+    .maybeSingle();
+  throwIfError(equipmentError, 'Could not load equipment.');
   if (!equipmentRow) {
     throw new PersistenceError('No equipment save exists.');
   }
 
-  const entryRows = await db.getAllAsync<InventoryRow>(
-    `SELECT id, player_id, item_id, quantity, acquired_at
-     FROM inventory_entries
-     WHERE player_id = ?
-     ORDER BY acquired_at DESC`,
-    playerId,
-  );
+  const { data: entryRows, error: entryError } = await supabase
+    .from('inventory_entries')
+    .select('id, player_id, item_id, quantity, acquired_at')
+    .eq('player_id', playerId)
+    .order('acquired_at', { ascending: false });
+  throwIfError(entryError, 'Could not load inventory.');
 
   return {
     playerId,
-    entries: entryRows.map((row) => toEntry(row)),
-    equipment: toEquipment(equipmentRow),
+    entries: (entryRows ?? []).map((row) => toEntry(row as InventoryRow)),
+    equipment: toEquipment(equipmentRow as EquipmentRow),
   };
 }
 
-export async function insertEmptyEquipment(db: Database, playerId: string): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO equipment (player_id, weapon_item_id, armor_item_id, accessory_item_id)
-     VALUES (?, NULL, NULL, NULL)`,
-    playerId,
-  );
+export async function insertEmptyEquipment(playerId: string): Promise<void> {
+  const { error } = await supabase.from('equipment').insert({
+    player_id: playerId,
+    weapon_item_id: null,
+    armor_item_id: null,
+    accessory_item_id: null,
+  });
+  throwIfError(error, 'Could not create equipment.');
 }
 
-export async function insertInventoryEntry(db: Database, entry: InventoryEntry): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO inventory_entries (id, player_id, item_id, quantity, acquired_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    entry.id,
-    entry.playerId,
-    entry.itemId,
-    entry.quantity,
-    entry.acquiredAt,
-  );
+export async function insertInventoryEntry(entry: InventoryEntry): Promise<void> {
+  const { error } = await supabase.from('inventory_entries').insert({
+    id: entry.id,
+    player_id: entry.playerId,
+    item_id: entry.itemId,
+    quantity: entry.quantity,
+    acquired_at: entry.acquiredAt,
+  });
+  throwIfError(error, 'Could not add inventory item.');
 }
 
-export async function saveEquipment(db: Database, equipment: Equipment): Promise<void> {
-  const result = await db.runAsync(
-    `UPDATE equipment
-     SET weapon_item_id = ?, armor_item_id = ?, accessory_item_id = ?
-     WHERE player_id = ?`,
-    equipment.weaponItemId,
-    equipment.armorItemId,
-    equipment.accessoryItemId,
-    equipment.playerId,
-  );
-  if (result.changes !== 1) {
+export async function saveEquipment(equipment: Equipment): Promise<void> {
+  const { data, error } = await supabase
+    .from('equipment')
+    .update({
+      weapon_item_id: equipment.weaponItemId,
+      armor_item_id: equipment.armorItemId,
+      accessory_item_id: equipment.accessoryItemId,
+    })
+    .eq('player_id', equipment.playerId)
+    .select('player_id');
+  throwIfError(error, 'The equipment save could not be updated.');
+  if (!data?.length) {
     throw new PersistenceError('The equipment save could not be updated.');
   }
 }

@@ -36,8 +36,8 @@ export async function performCampaignAction(
   }
 
   const db = await getDatabase();
-  const player = await getPlayer(db);
-  const character = await getCharacterByPlayerId(db, player.id);
+  const player = await getPlayer();
+  const character = await getCharacterByPlayerId(player.id);
   const skills = useSkillStore.getState().skills;
   const equipped = useSkillStore.getState().equippedActiveIds;
   const skillId = action === 'skill' ? (activeSkillId ?? equipped[0] ?? null) : null;
@@ -74,8 +74,8 @@ export async function performCampaignAction(
     throw new DomainError('campaign_missing');
   }
 
-  const inventory = await getInventory(db, player.id);
-  const items = await listItems(db);
+  const inventory = await getInventory(player.id);
+  const items = await listItems();
   const owned = inventory.entries.map((entry) => entry.itemId);
   const rewards = planCampaignRewards(
     stage,
@@ -88,7 +88,7 @@ export async function performCampaignAction(
   );
 
   const updatedAt = nowIso();
-  let progress = (await getCampaignProgress(db, player.id)) ?? defaultCampaignProgress(player.id, updatedAt);
+  let progress = (await getCampaignProgress(player.id)) ?? defaultCampaignProgress(player.id, updatedAt);
   let nextPlayer = { ...player, updatedAt };
   let nextCharacter = { ...character, updatedAt };
 
@@ -98,7 +98,7 @@ export async function performCampaignAction(
         ...nextPlayer,
         gold: Math.max(0, nextPlayer.gold - rewards.goldLost),
       };
-      await savePlayer(db, nextPlayer);
+      await savePlayer(nextPlayer);
     }
 
     if (next.outcome === 'victory') {
@@ -115,11 +115,11 @@ export async function performCampaignAction(
         gold: nextPlayer.gold + rewards.gold,
         lifetimeGoldEarned: nextPlayer.lifetimeGoldEarned + rewards.gold,
       };
-      await savePlayer(db, nextPlayer);
-      await saveCharacter(db, nextCharacter);
+      await savePlayer(nextPlayer);
+      await saveCharacter(nextCharacter);
 
       if (rewards.lootItemId) {
-        await insertInventoryEntry(db, {
+        await insertInventoryEntry({
           id: createId(),
           playerId: player.id,
           itemId: rewards.lootItemId,
@@ -129,9 +129,9 @@ export async function performCampaignAction(
       }
 
       progress = advanceCampaignProgress(progress, stage, updatedAt);
-      await saveCampaignProgress(db, progress);
+      await saveCampaignProgress(progress);
 
-      const adventure = await syncAdventureSkills(db, nextCharacter, skills, updatedAt);
+      const adventure = await syncAdventureSkills(nextCharacter, skills, updatedAt);
       useSkillStore.getState().setSkills(adventure.skills);
       if (adventure.newSkillIds.length > 0) {
         useSkillNoticeStore.getState().show(adventure.newSkillIds);
@@ -139,7 +139,7 @@ export async function performCampaignAction(
     }
   });
 
-  const refreshedInventory = await getInventory(db, player.id);
+  const refreshedInventory = await getInventory(player.id);
   usePlayerStore.getState().setProfile(nextPlayer, nextCharacter);
   useInventoryStore.getState().setInventory(refreshedInventory, items);
   useCampaignStore.getState().setProgress(progress);
