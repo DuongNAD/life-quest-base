@@ -7,6 +7,8 @@ import {
   MIGRATION_V5,
   migrationV6Sql,
   migrationV7Sql,
+  migrationV8Sql,
+  migrationV9Sql,
 } from '@/data/db/sql';
 
 interface VersionRow {
@@ -66,5 +68,19 @@ export async function migrate(db: Database): Promise<void> {
 
   if (version < 7) {
     await db.execAsync(migrationV7Sql());
+  }
+
+  const afterAchievements = await db.getFirstAsync<VersionRow>('PRAGMA user_version');
+  version = Number(afterAchievements?.user_version ?? version);
+
+  if (version < 8) {
+    await db.execAsync(migrationV8Sql());
+  }
+
+  const afterCampaign = await db.getFirstAsync<VersionRow>('PRAGMA user_version');
+  version = Number(afterCampaign?.user_version ?? version);
+
+  if (version < 9) {
+    await db.execAsync(migrationV9Sql());
   }
 }

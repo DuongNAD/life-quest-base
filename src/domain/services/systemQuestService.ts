@@ -315,22 +315,42 @@ export function storyBoard(quests: readonly Quest[]): StoryBoard {
 
   for (const [index, chapter] of chapters.entries()) {
     const row = quests.find((quest) => quest.templateId === chapter.id) ?? null;
-    const state: StoryQuestState = !row ? 'locked' : row.status === 'completed' ? 'completed' : 'available';
+    const previousChapter = previousTemplate(chapter.id);
+    const previousRow = previousChapter
+      ? (quests.find((quest) => quest.templateId === previousChapter.id) ?? null)
+      : null;
+    const previousComplete = !previousChapter || previousRow?.status === 'completed';
+    // Later chapters stay locked until the previous main quest is completed.
+    const state: StoryQuestState = !previousComplete
+      ? 'locked'
+      : !row
+        ? 'locked'
+        : row.status === 'completed'
+          ? 'completed'
+          : 'available';
     const objectives = SYSTEM_QUEST_TEMPLATES.filter((template) => template.parentTemplateId === chapter.id).map(
       (template) => {
         const quest = quests.find((item) => item.templateId === template.id) ?? null;
-        const objectiveState: StoryQuestState = !quest
+        let objectiveState: StoryQuestState = !quest
           ? 'locked'
           : quest.status === 'completed'
             ? 'completed'
             : 'available';
+        if (state === 'locked' && objectiveState === 'available') {
+          objectiveState = 'locked';
+        }
         const previous = previousTemplate(template.id);
         return {
           templateId: template.id,
           questId: quest?.id ?? null,
           state: objectiveState,
           required: template.required,
-          lockedBy: objectiveState === 'locked' ? (state === 'locked' ? chapter.id : (previous?.id ?? chapter.id)) : null,
+          lockedBy:
+            objectiveState === 'locked'
+              ? state === 'locked'
+                ? (previousChapter?.id ?? chapter.id)
+                : (previous?.id ?? chapter.id)
+              : null,
           recommended: false,
         };
       },
@@ -343,11 +363,11 @@ export function storyBoard(quests: readonly Quest[]): StoryBoard {
       state,
       requiredDone: required.filter((objective) => objective.state === 'completed').length,
       requiredTotal: required.length,
-      lockedBy: state === 'locked' ? (previousTemplate(chapter.id)?.id ?? null) : null,
+      lockedBy: state === 'locked' ? (previousChapter?.id ?? null) : null,
       objectives,
     });
 
-    if (recommendedTemplateId || state === 'locked') {
+    if (recommendedTemplateId || state === 'locked' || state === 'completed') {
       continue;
     }
     const nextRequired = required.find((objective) => objective.state !== 'completed');

@@ -55,7 +55,7 @@ export interface QuestCompletionInput {
   questsCompletedBefore: number;
   quests?: readonly Quest[];
   occurrence?: QuestOccurrence | null;
-  unlockedSkillIds?: readonly string[];
+  skillLevels?: Readonly<Record<string, number>>;
   occurrences?: readonly QuestOccurrence[];
 }
 
@@ -343,7 +343,7 @@ export function resolveQuestCompletion(input: QuestCompletionInput): QuestComple
   const bonusLines = passiveExperienceShares({
     baseExperience: experience,
     quest: input.quest,
-    unlockedSkillIds: input.unlockedSkillIds ?? [],
+    skillLevels: input.skillLevels ?? {},
     occurrences: input.occurrences ?? [],
     quests: input.quests ?? [],
     completedAt: new Date(input.completedAt),
@@ -364,6 +364,7 @@ export function resolveQuestCompletion(input: QuestCompletionInput): QuestComple
     level: progress.level,
     experience: progress.experience,
     unspentStatPoints: progress.unspentStatPoints,
+    unspentSkillPoints: progress.unspentSkillPoints,
     updatedAt: completedAt,
   };
   const quest: Quest = recurring

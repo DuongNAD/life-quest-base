@@ -11,7 +11,8 @@ interface ResponsiveColumnsProps {
 
 export function ResponsiveColumns({ main, aside }: ResponsiveColumnsProps) {
   const { mode } = useLayoutMode();
-  if (!aside || mode !== 'desktop') {
+  // Mobile stacks. Tablet and desktop use a two-column layout.
+  if (!aside || mode === 'mobile') {
     return (
       <View style={styles.stack}>
         {main}
@@ -22,8 +23,8 @@ export function ResponsiveColumns({ main, aside }: ResponsiveColumnsProps) {
 
   return (
     <View style={styles.row}>
-      <View style={styles.main}>{main}</View>
-      <View style={styles.aside}>{aside}</View>
+      <View style={[styles.main, mode === 'tablet' ? styles.mainTablet : null]}>{main}</View>
+      <View style={[styles.aside, mode === 'tablet' ? styles.asideTablet : null]}>{aside}</View>
     </View>
   );
 }
@@ -42,9 +43,16 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     minWidth: 0,
   },
+  mainTablet: {
+    flex: 1.2,
+  },
   aside: {
     flex: 1,
     gap: spacing.lg,
     minWidth: 0,
+  },
+  asideTablet: {
+    flex: 0.95,
+    maxWidth: 420,
   },
 });

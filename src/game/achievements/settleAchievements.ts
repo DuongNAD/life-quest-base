@@ -1,5 +1,4 @@
 import type { Database } from '@/data/db/client';
-import { insertCharacterSkill } from '@/data/repositories/characterRepository';
 import { saveCharacter } from '@/data/repositories/characterRepository';
 import { savePlayer } from '@/data/repositories/playerRepository';
 import {
@@ -21,8 +20,8 @@ import {
   type CompletionFact,
   type MilestoneGrant,
 } from '@/domain/services/achievementService';
-import { planSkillUnlocks } from '@/domain/services/skillService';
 import type { Character, CharacterSkill, Player, QuestCompletion, UnlockedAchievement } from '@/domain/types';
+import { syncAdventureSkills } from '@/game/skills/syncAdventureSkills';
 
 export interface AchievementSettlement {
   player: Player;
@@ -98,17 +97,19 @@ export async function settleAchievements(
       weeklyLastPeriod: latestWeeklyPeriod(facts),
     });
   }
-  const extraSkills = planSkillUnlocks(rewarded.character, input.skills, input.unlockedAt);
-  for (const row of extraSkills) {
-    await insertCharacterSkill(db, row);
-  }
+  const adventure = await syncAdventureSkills(
+    db,
+    rewarded.character,
+    input.skills,
+    input.unlockedAt,
+  );
   return {
     player: rewarded.player,
     character: rewarded.character,
     grants,
     unlocks,
-    skills: [...input.skills, ...extraSkills],
-    newSkillIds: extraSkills.map((row) => row.skillId),
+    skills: adventure.skills,
+    newSkillIds: adventure.newSkillIds,
     levelsGained: rewarded.levelsGained,
   };
 }

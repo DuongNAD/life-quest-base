@@ -41,6 +41,7 @@ export interface Character {
   level: number;
   experience: number;
   unspentStatPoints: number;
+  unspentSkillPoints: number;
   stats: CharacterStats;
   createdAt: string;
   updatedAt: string;
@@ -179,15 +180,30 @@ export interface PlayerInventory {
   equipment: Equipment;
 }
 
+export const SKILL_CATEGORIES = ['adventure', 'passive', 'active', 'stat'] as const;
+export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
+
 export interface Skill {
   id: string;
   classId: CharacterClassId;
-  requiredLevel: number;
+  category: SkillCategory;
+  maxLevel: number;
+  /** Layout cell on the branching skill tree (adventure skills ignore these). */
+  gridX: number;
+  gridY: number;
+  /** Adventure skills unlock automatically at this character level. Null for tree skills. */
+  requiredLevel: number | null;
+  requiresSkillId: string | null;
+  /** For stat nodes: which attribute rises per rank. */
+  statKey: StatKey | null;
+  /** For stat nodes: attribute points granted per rank. */
+  statPerRank: number;
 }
 
 export interface CharacterSkill {
   characterId: string;
   skillId: string;
+  level: number;
   unlockedAt: string;
 }
 
@@ -253,4 +269,72 @@ export interface Reward {
   experience: number;
   gold: number;
   itemIds: readonly string[];
+}
+
+export const CAMPAIGN_ACTIONS = ['attack', 'skill', 'run'] as const;
+export type CampaignAction = (typeof CAMPAIGN_ACTIONS)[number];
+
+export const CAMPAIGN_BATTLE_OUTCOMES = ['ongoing', 'victory', 'defeat', 'fled'] as const;
+export type CampaignBattleOutcome = (typeof CAMPAIGN_BATTLE_OUTCOMES)[number];
+
+export interface CampaignEnemy {
+  nameKey: string;
+  maxHp: number;
+  attack: number;
+  defense: number;
+}
+
+export interface CampaignStage {
+  id: string;
+  chapterIndex: number;
+  stageIndex: number;
+  enemy: CampaignEnemy;
+  experienceReward: number;
+  goldReward: number;
+  defeatGoldLoss: number;
+  lootChance: number;
+}
+
+export interface CampaignChapter {
+  index: number;
+  id: string;
+  stageCount: number;
+  stages: readonly CampaignStage[];
+}
+
+export interface CampaignProgress {
+  playerId: string;
+  chapterIndex: number;
+  stagesCleared: number;
+  updatedAt: string;
+}
+
+export interface CampaignCombatant {
+  nameKey: string;
+  hp: number;
+  maxHp: number;
+  mp: number;
+  maxMp: number;
+  attack: number;
+  magic: number;
+  defense: number;
+  agility: number;
+}
+
+export interface CampaignBattleState {
+  chapterIndex: number;
+  stageIndex: number;
+  stageId: string;
+  player: CampaignCombatant;
+  enemy: CampaignCombatant;
+  outcome: CampaignBattleOutcome;
+  log: readonly string[];
+  turn: number;
+}
+
+export interface CampaignBattleRewards {
+  experience: number;
+  gold: number;
+  lootItemId: string | null;
+  goldLost: number;
 }

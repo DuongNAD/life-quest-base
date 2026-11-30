@@ -10,6 +10,7 @@ import { colors, layout, spacing } from '@/theme';
 const ICONS = {
   home: { idle: 'home-outline', current: 'home' },
   book: { idle: 'book-outline', current: 'book' },
+  map: { idle: 'map-outline', current: 'map' },
   shield: { idle: 'shield-outline', current: 'shield' },
   diamond: { idle: 'diamond-outline', current: 'diamond' },
   flag: { idle: 'flag-outline', current: 'flag' },
@@ -18,6 +19,7 @@ const ICONS = {
 const DESTINATIONS = [
   { href: '/', label: 'navigation.home', icon: 'home' },
   { href: '/quests', label: 'navigation.quests', icon: 'book' },
+  { href: '/campaign', label: 'navigation.campaign', icon: 'map' },
   { href: '/character', label: 'navigation.character', icon: 'shield' },
   { href: '/rewards', label: 'navigation.rewards', icon: 'diamond' },
   { href: '/progress', label: 'navigation.progress', icon: 'flag' },

@@ -6,22 +6,22 @@ const CHARACTER_CLASS_CATALOG: readonly CharacterClass[] = [
   {
     id: 'warrior',
     primaryStats: ['strength', 'vitality'],
-    skillId: 'discipline',
+    skillId: 'warrior_core',
   },
   {
     id: 'mage',
     primaryStats: ['intelligence', 'wisdom'],
-    skillId: 'insight',
+    skillId: 'mage_core',
   },
   {
     id: 'assassin',
     primaryStats: ['agility', 'strength'],
-    skillId: 'veil',
+    skillId: 'assassin_core',
   },
   {
     id: 'ranger',
     primaryStats: ['agility', 'wisdom'],
-    skillId: 'trail',
+    skillId: 'ranger_core',
   },
 ];
 

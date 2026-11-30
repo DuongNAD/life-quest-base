@@ -1,25 +1,32 @@
 # LifeQuest
 
-**LifeQuest** is a local-first dark fantasy RPG for real-life effort. Turn daily activities into quests, earn EXP and gold, level up a character, unlock passive skills, buy equipment, and track achievements — all offline on the device.
+**LifeQuest** is a local-first dark fantasy RPG for real-life effort. Turn daily activities into quests, earn EXP and gold, level up a character, unlock skills on a branching tree, buy equipment, clear a Story campaign, and track achievements — all offline on the device.
 
 No accounts. No backend. One save in SQLite.
 
-<p align="center">
-  <img src="docs/screenshots/home.png" alt="LifeQuest Home" width="220" />
-  <img src="docs/screenshots/quests.png" alt="LifeQuest Quests" width="220" />
-  <img src="docs/screenshots/character.png" alt="LifeQuest Character" width="220" />
-  <img src="docs/screenshots/progress.png" alt="LifeQuest Progress" width="220" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/home.png" alt="LifeQuest Home" width="280" /><br/><sub>Home</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/quests.png" alt="LifeQuest Quests" width="280" /><br/><sub>Quests</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/character.png" alt="LifeQuest Character" width="280" /><br/><sub>Character</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/progress.png" alt="LifeQuest Progress" width="280" /><br/><sub>Progress</sub></td>
+  </tr>
+</table>
 
 ## Features
 
 - **Character creation** — Warrior, Mage, Assassin, Ranger
-- **Quests** — Daily, Weekly, Side, Main Story, and custom quests
-- **Progression** — EXP, gold, levels, attribute points, class passive skills
+- **Quests** — Daily, Weekly, Side, Main Story (chapters lock until the previous one is done), and custom quests
+- **Story campaign** — 5 chapters of turn combat (Attack / Skill / Run) with equipped active skills
+- **Skill tree** — One branching tree per class: passive / active / attribute nodes; adventure skills unlock by level; +2 skill points per level; max rank 5; up to 5 actives equipped
+- **Progression** — EXP, gold, levels, attribute points, passive quest bonuses
 - **Equipment shop & inventory** — buy, equip, unequip
 - **Achievements & streaks** — milestones with one-time rewards
 - **Activity overview** — daily/weekly summary and calendar
 - **Localization** — English and Vietnamese
+- **Responsive UI** — mobile tab bar (&lt;768px), tablet/desktop sidebar + two-column layouts
 - **Platforms** — Web, Android (EAS APK), iOS (Expo)
 
 ## Tech stack
@@ -36,18 +43,39 @@ No accounts. No backend. One save in SQLite.
 | Motion | Reanimated + Gesture Handler |
 | Android builds | EAS Build (APK preview profile) |
 
-Architecture sketch:
+## Project structure
 
 ```text
-app/                 Expo Router screens
-src/features/        Tab UI (Home, Quests, Character, Rewards, Progress)
-src/domain/          Pure game rules & catalogs
-src/data/            SQLite, migrations, repositories
-src/game/            Commands that commit changes
-src/stores/          Zustand (hydrated from SQLite)
-src/locales/         en / vi
-docs/                Product, rules, Android build notes
+app/                      Expo Router routes
+  (tabs)/                 Home, Quests, Story, Character, Rewards, Progress
+  campaign/battle.tsx     Campaign battle screen
+  character/skills.tsx    Skill tree screen
+  quest/                  Quest detail / edit / board
+  onboarding.tsx
+  settings.tsx
+src/
+  features/               Screen UI by destination
+    campaign/             Story road + battle
+    character/            Profile, loadout, skill tree, attributes
+    quests/               Log, story board, board, forms
+    home/ progress/ …     Other tabs
+  domain/                 Pure rules & catalogs (no I/O)
+    catalog/              Classes, skills, campaign, items, system quests
+    services/             Level, combat, skills, quests, stats, …
+  data/                   SQLite client, migrations, repositories
+  game/                   Commands + bootstrap (write path)
+    commands/             completeQuest, campaign, skills, …
+    skills/               Adventure unlock sync
+  stores/                 Zustand (hydrated from SQLite)
+  components/             Shared UI, tab bar, sidebar
+  locales/                en / vi
+  layout/                 Breakpoints (mobile / tablet / desktop)
+  theme/                  Tokens, fonts, typography
+docs/                     Product, rules, architecture, Android, screenshots
+scripts/                  check-game-rules.ts
 ```
+
+Writes go: **Screen → game command → domain service → repository (transaction) → Zustand**. Screens read stores only.
 
 ## Requirements
 
@@ -59,7 +87,7 @@ docs/                Product, rules, Android build notes
 ## Getting started
 
 ```bash
-git clone <your-repo-url> LifeQuest
+git clone git@github.com:Sotatek-HieuPham5/quest-life-sotatek.git LifeQuest
 cd LifeQuest
 npm install
 ```
@@ -70,7 +98,7 @@ npm install
 npx expo start --web --port 8090
 ```
 
-Open [http://localhost:8090](http://localhost:8090).
+Open [http://localhost:8090](http://localhost:8090). Resize the window to check mobile vs desktop layout (sidebar from 768px).
 
 Or:
 
@@ -124,6 +152,7 @@ Full steps: [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md).
 ## Save data
 
 - Database file: `lifequest.db` (via expo-sqlite)
+- Migrations through `PRAGMA user_version` (campaign progress, skill ranks, equipped actives)
 - Web and Android saves are **separate**
 - Closing and reopening the app keeps progress
 - Updating the APK with the same package id does not wipe the save (migrations still apply)

@@ -53,7 +53,7 @@ User-facing sentences live in `src/locales`. Ids, enums, and stored values stay 
 
 ## Interface
 
-The visual language is dark fantasy: charcoal surfaces, warm gold, Cinzel for titles and labels, Cormorant Garamond for reading text. Use the tokens in `src/theme`. Keep radius small, motion short, and panels quiet. Do not turn the app into a generic light dashboard.
+The visual language is dark fantasy: charcoal surfaces, warm gold, and Be Vietnam Pro for titles and body text (full Vietnamese glyph coverage). Use the tokens in `src/theme`. Keep radius small, motion short, and panels quiet. Do not turn the app into a generic light dashboard.
 
 Primitives live in `src/components/ui`. Compose them in features instead of restyling one screen at a time.
 

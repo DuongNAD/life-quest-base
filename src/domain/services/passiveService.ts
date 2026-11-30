@@ -22,24 +22,37 @@ type PassiveEffect =
  * Home is absent on purpose: it is the neutral category.
  */
 const PASSIVE_EFFECTS: Record<string, PassiveEffect> = {
+  warrior_core: { kind: 'categories', categories: ['fitness'] },
   discipline: { kind: 'categories', categories: ['fitness'] },
   endurance: { kind: 'categories', categories: ['health', 'fitness'] },
   unbreakable: { kind: 'dailyStreak' },
+  iron_guard: { kind: 'categories', categories: ['health'] },
+  bulwark: { kind: 'difficulties', difficulties: ['hard', 'epic', 'legendary'] },
+  mage_core: { kind: 'categories', categories: ['learning'] },
   insight: { kind: 'categories', categories: ['learning'] },
   'deep-understanding': { kind: 'categories', categories: ['learning'] },
   'arcane-insight': { kind: 'questTypes', questTypes: ['main'] },
+  warding_mind: { kind: 'categories', categories: ['mindfulness'] },
+  clarity: { kind: 'questTypes', questTypes: ['weekly'] },
+  assassin_core: { kind: 'categories', categories: ['work', 'mindfulness'] },
   veil: { kind: 'categories', categories: ['work', 'mindfulness'] },
   'silent-momentum': { kind: 'dailyFollowUp' },
   'perfect-execution': { kind: 'difficulties', difficulties: ['hard', 'epic', 'legendary'] },
+  smoke_veil: { kind: 'categories', categories: ['work'] },
+  ghostwalk: { kind: 'dailyFollowUp' },
+  ranger_core: { kind: 'categories', categories: ['exploration'] },
   trail: { kind: 'categories', categories: ['exploration'] },
   adaptability: { kind: 'categories', categories: ['creative', 'social'] },
   pathfinder: { kind: 'questTypes', questTypes: ['weekly'] },
+  camouflage: { kind: 'categories', categories: ['exploration'] },
+  wild_sense: { kind: 'categories', categories: ['creative', 'social'] },
 };
 
 export interface PassiveRewardInput {
   baseExperience: number;
   quest: Pick<Quest, 'id' | 'category' | 'questType' | 'difficulty'>;
-  unlockedSkillIds: readonly string[];
+  /** skillId → rank (1–5). Only unlocked passives should appear. */
+  skillLevels: Readonly<Record<string, number>>;
   occurrences: readonly QuestOccurrence[];
   quests: readonly Quest[];
   completedAt: Date;
@@ -100,19 +113,16 @@ export function passiveExperienceShares(input: PassiveRewardInput): PassiveExper
     return [];
   }
 
-  const seen = new Set<string>();
   const shares: PassiveExperienceShare[] = [];
-  for (const skillId of input.unlockedSkillIds) {
-    if (seen.has(skillId)) {
-      continue;
-    }
-    seen.add(skillId);
+  for (const [skillId, level] of Object.entries(input.skillLevels)) {
     const skill = SKILLS.find((entry) => entry.id === skillId);
     const effect = PASSIVE_EFFECTS[skillId];
-    if (!skill || !effect || !effectMatches(effect, input)) {
+    if (!skill || skill.category !== 'passive' || !effect || !effectMatches(effect, input)) {
       continue;
     }
-    const experience = Math.round(input.baseExperience * PASSIVE_EXPERIENCE_RATE);
+    const rank = Math.max(1, Math.min(5, level));
+    const rate = PASSIVE_EXPERIENCE_RATE * (1 + 0.2 * (rank - 1));
+    const experience = Math.round(input.baseExperience * rate);
     if (experience > 0) {
       shares.push({ skillId, experience });
     }

@@ -1,32 +1,30 @@
 import {
-  Cinzel_500Medium,
-  Cinzel_600SemiBold,
-  Cinzel_700Bold,
-} from '@expo-google-fonts/cinzel';
-import {
-  CormorantGaramond_400Regular,
-  CormorantGaramond_500Medium,
-  CormorantGaramond_500Medium_Italic,
-  CormorantGaramond_600SemiBold,
-} from '@expo-google-fonts/cormorant-garamond';
+  BeVietnamPro_400Regular,
+  BeVietnamPro_400Regular_Italic,
+  BeVietnamPro_500Medium,
+  BeVietnamPro_600SemiBold,
+  BeVietnamPro_700Bold,
+} from '@expo-google-fonts/be-vietnam-pro';
 
+/**
+ * Be Vietnam Pro covers Vietnamese diacritics cleanly for both en and vi.
+ * Cinzel / Cormorant Garamond lacked many Vietnamese glyphs and fell back poorly.
+ */
 export const fontAssets = {
-  Cinzel_500Medium,
-  Cinzel_600SemiBold,
-  Cinzel_700Bold,
-  CormorantGaramond_400Regular,
-  CormorantGaramond_500Medium,
-  CormorantGaramond_500Medium_Italic,
-  CormorantGaramond_600SemiBold,
+  BeVietnamPro_400Regular,
+  BeVietnamPro_400Regular_Italic,
+  BeVietnamPro_500Medium,
+  BeVietnamPro_600SemiBold,
+  BeVietnamPro_700Bold,
 } as const;
 
 export const fonts = {
-  display: 'Cinzel_700Bold',
-  title: 'Cinzel_600SemiBold',
-  heading: 'Cinzel_600SemiBold',
-  label: 'Cinzel_500Medium',
-  body: 'CormorantGaramond_500Medium',
-  bodyStrong: 'CormorantGaramond_600SemiBold',
-  bodyItalic: 'CormorantGaramond_500Medium_Italic',
-  caption: 'CormorantGaramond_400Regular',
+  display: 'BeVietnamPro_700Bold',
+  title: 'BeVietnamPro_700Bold',
+  heading: 'BeVietnamPro_600SemiBold',
+  label: 'BeVietnamPro_600SemiBold',
+  body: 'BeVietnamPro_400Regular',
+  bodyStrong: 'BeVietnamPro_500Medium',
+  bodyItalic: 'BeVietnamPro_400Regular_Italic',
+  caption: 'BeVietnamPro_400Regular',
 } as const;

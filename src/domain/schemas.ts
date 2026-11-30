@@ -26,6 +26,7 @@ import {
   QUEST_SOURCES,
   QUEST_STATUSES,
   QUEST_TYPES,
+  SKILL_CATEGORIES,
   STAT_KEYS,
   STORED_CLASS_IDS,
 } from '@/domain/types';
@@ -66,6 +67,7 @@ export const characterSchema = z.object({
   level: z.number().int().positive(),
   experience: z.number().int().nonnegative(),
   unspentStatPoints: z.number().int().nonnegative(),
+  unspentSkillPoints: z.number().int().nonnegative(),
   stats: characterStatsSchema,
   createdAt: isoTimestamp,
   updatedAt: isoTimestamp,
@@ -177,7 +179,21 @@ export const equipmentSchema = z.object({
 export const skillSchema = z.object({
   id: z.string().min(1),
   classId: z.enum(CHARACTER_CLASS_IDS),
-  requiredLevel: z.number().int().positive(),
+  category: z.enum(SKILL_CATEGORIES),
+  maxLevel: z.number().int().positive(),
+  gridX: z.number().int(),
+  gridY: z.number().int(),
+  requiredLevel: z.number().int().positive().nullable(),
+  requiresSkillId: z.string().min(1).nullable(),
+  statKey: z.enum(STAT_KEYS).nullable(),
+  statPerRank: z.number().int().nonnegative(),
+});
+
+export const characterSkillSchema = z.object({
+  characterId: z.string().min(1),
+  skillId: z.string().min(1),
+  level: z.number().int().positive(),
+  unlockedAt: isoTimestamp,
 });
 
 export const milestoneRequirementSchema = z.discriminatedUnion('type', [

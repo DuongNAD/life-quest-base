@@ -11,6 +11,8 @@ function iconName(routeName: string, focused: boolean): keyof typeof Ionicons.gl
       return focused ? 'home' : 'home-outline';
     case 'quests':
       return focused ? 'book' : 'book-outline';
+    case 'campaign':
+      return focused ? 'map' : 'map-outline';
     case 'character':
       return focused ? 'shield' : 'shield-outline';
     case 'rewards':

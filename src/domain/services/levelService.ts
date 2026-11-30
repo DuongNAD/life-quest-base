@@ -3,6 +3,7 @@ import {
   LEVEL_EXPERIENCE_BASE,
   LEVEL_EXPERIENCE_EXPONENT,
   MAX_LEVELS_PER_GRANT,
+  SKILL_POINTS_PER_LEVEL,
   STAT_POINTS_PER_LEVEL,
 } from '@/domain/rules';
 import type { Character } from '@/domain/types';
@@ -11,6 +12,7 @@ export interface ExperienceProgress {
   level: number;
   experience: number;
   unspentStatPoints: number;
+  unspentSkillPoints: number;
   levelsGained: number;
 }
 
@@ -22,7 +24,7 @@ export function experienceToAdvance(level: number): number {
 }
 
 export function applyExperience(
-  character: Pick<Character, 'level' | 'experience' | 'unspentStatPoints'>,
+  character: Pick<Character, 'level' | 'experience' | 'unspentStatPoints' | 'unspentSkillPoints'>,
   amount: number,
 ): ExperienceProgress {
   if (!Number.isInteger(amount) || amount < 0) {
@@ -32,12 +34,14 @@ export function applyExperience(
   let level = character.level;
   let experience = character.experience + amount;
   let unspentStatPoints = character.unspentStatPoints;
+  let unspentSkillPoints = character.unspentSkillPoints;
   let levelsGained = 0;
 
   while (experience >= experienceToAdvance(level)) {
     experience -= experienceToAdvance(level);
     level += 1;
     unspentStatPoints += STAT_POINTS_PER_LEVEL;
+    unspentSkillPoints += SKILL_POINTS_PER_LEVEL;
     levelsGained += 1;
 
     if (levelsGained > MAX_LEVELS_PER_GRANT) {
@@ -45,5 +49,5 @@ export function applyExperience(
     }
   }
 
-  return { level, experience, unspentStatPoints, levelsGained };
+  return { level, experience, unspentStatPoints, unspentSkillPoints, levelsGained };
 }

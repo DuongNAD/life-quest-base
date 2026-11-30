@@ -25,28 +25,21 @@ Bootstrap
 | Path | Responsibility |
 | --- | --- |
 | `app/` | Route files. Each tab re-exports a feature screen. |
-| `src/features/` | Screen layout for Home, Quests, Character, Rewards, Progress, onboarding, and settings. |
+| `src/features/` | Screen layout for Home, Quests, Story campaign, Character, Rewards, Progress, onboarding, and settings. |
 | `src/components/` | Shared UI, the mobile tab bar, and the desktop sidebar. No game rules. |
 | `src/locales/` | English and Vietnamese copy. Screens use these keys. |
 | `src/i18n/` | i18next setup and the saved language. |
+| `src/layout/` | Breakpoints: mobile (&lt;768), tablet, desktop (≥1100). |
 | `src/domain/types.ts` | Entities and the closed sets of ids. |
 | `src/domain/schemas.ts` | Zod schemas for those entities. |
-| `src/domain/catalog/` | Classes, skills, achievements, and the equipment catalog shipped with the app. |
-| `src/domain/services/` | Level, rewards, quests, stats, attribute spending, profile edits, skills, equipment, and achievements. |
+| `src/domain/catalog/` | Classes, skills, campaign stages, achievements, and the equipment catalog. |
+| `src/domain/services/` | Level, rewards, quests, combat, stats, skills, equipment, and achievements. |
 | `src/data/db/` | Connection, migration, and SQL. |
-| `src/data/repositories/` | Read and write one table group. |
+| `src/data/repositories/` | Read and write one table group (including campaign progress). |
 | `src/game/bootstrap.ts` | Startup. |
-| `src/game/commands/completeQuest.ts` | The write path for finishing a quest or a recurring occurrence. |
-| `src/game/commands/saveQuest.ts` | The write path for creating and editing a custom quest. |
-| `src/game/commands/assignSystemQuests.ts` | The write path for the story, the daily set, and the weekly set. |
-| `src/game/commands/acceptSideQuest.ts` | The write path for taking a side quest from the board. |
-| `src/game/commands/createCharacter.ts` | The write path for the first character. |
-| `src/game/commands/allocateAttributes.ts` | The write path for spending attribute points. |
-| `src/game/commands/purchaseItem.ts` | The write path for buying one catalog item with gold. |
-| `src/game/commands/equipItem.ts` | The write path for equipping an owned item. |
-| `src/game/commands/unequipItem.ts` | The write path for clearing one equipment slot. |
-| `src/game/commands/reviseCharacterProfile.ts` | The write path for the character name and avatar. |
-| `src/stores/` | Player, quests, inventory, achievement unlocks, session, language, the reward notice, and the level-up notice. |
+| `src/game/commands/` | Write paths: quests, character, shop, skill tree, campaign battle. |
+| `src/game/skills/` | Adventure skill unlock sync after level gains. |
+| `src/stores/` | Player, quests, inventory, skills, campaign, achievements, session, notices. |
 | `src/theme/` | Visual tokens and font loading. |
 
 ## Persistence
@@ -73,7 +66,7 @@ Screens may call `experienceToAdvance`, `getEffectiveStats`, `attributeBreakdown
 
 ## Navigation and presentation
 
-Expo Router owns the routes. The root layout loads fonts, runs bootstrap, and then mounts a stack with the destinations, onboarding, and settings. Below 768px the destinations use the bottom tab bar. From 768px a left sidebar stays visible, and from 1100px screens can use a second column. Settings is a stack screen, not a sixth destination.
+Expo Router owns the routes. The root layout loads fonts, runs bootstrap, and then mounts a stack with the destinations, onboarding, and settings. Below 768px the destinations use the bottom tab bar. From 768px a left sidebar stays visible. Tablet and desktop screens use `ResponsiveColumns` for a second column where useful (Character, Campaign, Home, Progress). The skill tree and battle screens scale node size and fighter panels by breakpoint. Settings and the skill-tree route are stack screens.
 
 Copy goes through i18next. `expo-localization` picks Vietnamese when that is the device language, and English otherwise. A later choice in Settings is stored in the settings table and applied with `changeLanguage`, so the open screens update immediately.
 

@@ -7,7 +7,6 @@ import {
   type AvatarId,
   type Character,
   type CharacterClassId,
-  type CharacterSkill,
   type CharacterStats,
   type Player,
   type StatKey,
@@ -37,7 +36,6 @@ export function validateCharacterName(raw: string): NameValidationCode | null {
 export interface NewCharacterDraft {
   player: Player;
   character: Character;
-  skill: CharacterSkill;
 }
 
 export function buildNewCharacter(input: {
@@ -46,7 +44,6 @@ export function buildNewCharacter(input: {
   name: string;
   classId: CharacterClassId;
   avatarId: AvatarId;
-  skillId: string;
   createdAt: string;
 }): NewCharacterDraft {
   const nameError = validateCharacterName(input.name);
@@ -73,17 +70,13 @@ export function buildNewCharacter(input: {
     level: 1,
     experience: 0,
     unspentStatPoints: 0,
+    unspentSkillPoints: 0,
     stats: createBaseStats(),
     createdAt: input.createdAt,
     updatedAt: input.createdAt,
   };
-  const skill: CharacterSkill = {
-    characterId: input.characterId,
-    skillId: input.skillId,
-    unlockedAt: input.createdAt,
-  };
 
-  return { player, character, skill };
+  return { player, character };
 }
 
 export type AttributeSpend = Partial<Record<StatKey, number>>;

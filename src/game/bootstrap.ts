@@ -2,22 +2,23 @@ import { getDatabase } from '@/data/db/client';
 import { migrate } from '@/data/db/migrate';
 import {
   getCharacterByPlayerId,
-  insertCharacterSkill,
   listCharacterSkills,
+  listEquippedActiveSkills,
 } from '@/data/repositories/characterRepository';
 import { getInventory, listItems } from '@/data/repositories/inventoryRepository';
 import { findPlayer } from '@/data/repositories/playerRepository';
 import { listUnlockedAchievements } from '@/data/repositories/progressRepository';
-import { planSkillUnlocks } from '@/domain/services/skillService';
 import { assignSystemQuests } from '@/game/commands/assignSystemQuests';
-import { nowIso } from '@/lib/time';
+import { loadCampaignProgress } from '@/game/commands/loadCampaignProgress';
+import { syncAdventureSkills } from '@/game/skills/syncAdventureSkills';
 import { getSetting } from '@/data/repositories/settingsRepository';
 import { applySavedLanguage, i18n, isAppLanguage } from '@/i18n';
+import { nowIso } from '@/lib/time';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useProgressStore } from '@/stores/progressStore';
 import { useSessionStore } from '@/stores/sessionStore';
-import { useSkillNoticeStore, useSkillStore } from '@/stores/skillStore';
+import { useSkillStore } from '@/stores/skillStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
 let bootstrapPromise: Promise<void> | null = null;
@@ -48,23 +49,15 @@ async function bootstrapOnce(): Promise<void> {
   await assignSystemQuests();
 
   const ownedSkills = await listCharacterSkills(db, character.id);
-  const repairedSkills = planSkillUnlocks(character, ownedSkills, nowIso());
-  if (repairedSkills.length > 0) {
-    await db.withTransactionAsync(async () => {
-      for (const row of repairedSkills) {
-        await insertCharacterSkill(db, row);
-      }
-    });
-  }
-  const skills = [...ownedSkills, ...repairedSkills];
+  const adventure = await syncAdventureSkills(db, character, ownedSkills, nowIso());
+  const equippedActiveIds = await listEquippedActiveSkills(db, character.id);
 
   usePlayerStore.getState().setProfile(player, character);
-  useSkillStore.getState().setSkills(skills);
-  if (repairedSkills.length > 0) {
-    useSkillNoticeStore.getState().show(repairedSkills.map((row) => row.skillId));
-  }
+  useSkillStore.getState().setSkills(adventure.skills);
+  useSkillStore.getState().setEquippedActiveIds(equippedActiveIds);
   useInventoryStore.getState().setInventory(inventory, items);
   useProgressStore.getState().setUnlocked(unlockedAchievements);
+  await loadCampaignProgress();
   useSessionStore.getState().setNeedsOnboarding(false);
 }
 

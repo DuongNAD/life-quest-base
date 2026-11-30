@@ -1,7 +1,6 @@
 import { getDatabase } from '@/data/db/client';
 import {
   getCharacterByPlayerId,
-  insertCharacterSkill,
   listCharacterSkills,
   saveCharacter,
 } from '@/data/repositories/characterRepository';
@@ -23,7 +22,6 @@ import { questRewardNotice, type QuestRewardNotice } from '@/domain/services/rew
 import { settleAchievements } from '@/game/achievements/settleAchievements';
 import { periodKey } from '@/domain/services/recurrence';
 import { resolveQuestCompletion } from '@/domain/services/questService';
-import { planSkillUnlocks } from '@/domain/services/skillService';
 import { planSystemQuestChanges } from '@/domain/services/systemQuestService';
 import type { CharacterSkill, QuestOccurrence, UnlockedAchievement } from '@/domain/types';
 import type { MilestoneGrant } from '@/domain/services/achievementService';
@@ -99,7 +97,7 @@ export async function completeQuest(questId: string): Promise<QuestRewardNotice>
       questsCompletedBefore,
       quests,
       occurrence,
-      unlockedSkillIds: ownedSkills.map((row) => row.skillId),
+      skillLevels: Object.fromEntries(ownedSkills.map((row) => [row.skillId, row.level])),
       occurrences,
     });
 
@@ -118,15 +116,11 @@ export async function completeQuest(questId: string): Promise<QuestRewardNotice>
     for (const updated of plan.updated) {
       await saveQuest(db, updated);
     }
-    const questSkills = planSkillUnlocks(result.character, ownedSkills, completedAt);
-    for (const row of questSkills) {
-      await insertCharacterSkill(db, row);
-    }
     const settlement = await settleAchievements(db, {
       player: result.player,
       character: result.character,
       completions: [...completions, result.completion],
-      skills: [...ownedSkills, ...questSkills],
+      skills: ownedSkills,
       ownedItemIds: [],
       equippedSlots: 0,
       scope: 'quest',
@@ -140,7 +134,7 @@ export async function completeQuest(questId: string): Promise<QuestRewardNotice>
       unlocks: settlement.unlocks,
       grants: settlement.grants,
       skills: settlement.skills,
-      newSkillIds: [...questSkills.map((row) => row.skillId), ...settlement.newSkillIds],
+      newSkillIds: settlement.newSkillIds,
       achievementLevels: settlement.levelsGained,
     };
   });

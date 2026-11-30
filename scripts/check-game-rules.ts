@@ -1,12 +1,28 @@
 import assert from 'node:assert/strict';
 
 import { ACHIEVEMENTS, findMilestone } from '../src/domain/catalog/achievements';
+import { CAMPAIGN_CHAPTERS, campaignStageCount, findCampaignStage } from '../src/domain/catalog/campaign';
 import { CHARACTER_CLASSES } from '../src/domain/catalog/classes';
 import { EQUIPMENT_CATALOG, findCatalogItem } from '../src/domain/catalog/items';
 import { SIDE_QUEST_TEMPLATES, SYSTEM_QUEST_TEMPLATES } from '../src/domain/catalog/systemQuests';
 import { SKILLS } from '../src/domain/catalog/skills';
 import { DomainError } from '../src/domain/errors';
-import { BASE_STAT_VALUE, CLASS_PRIMARY_STAT_BONUS, PASSIVE_EXPERIENCE_RATE, STAT_POINTS_PER_LEVEL } from '../src/domain/rules';
+import {
+  BASE_STAT_VALUE,
+  CAMPAIGN_CHAPTER_STAGE_COUNTS,
+  CLASS_PRIMARY_STAT_BONUS,
+  PASSIVE_EXPERIENCE_RATE,
+  STAT_POINTS_PER_LEVEL,
+} from '../src/domain/rules';
+import {
+  advanceCampaignProgress,
+  defaultCampaignProgress,
+  nextPlayableStage,
+  planCampaignRewards,
+  resolveCampaignAction,
+  skillDamage,
+  startCampaignBattle,
+} from '../src/domain/services/combatService';
 import {
   achievementProgress,
   activeDailyStreak,
@@ -48,7 +64,14 @@ import { en } from '../src/locales/en';
 import { vi } from '../src/locales/vi';
 import { useRewardNoticeStore } from '../src/stores/rewardNoticeStore';
 import { rewardForDifficulty } from '../src/domain/services/rewardService';
-import { isSkillAvailable, planSkillUnlocks, skillsForClass } from '../src/domain/services/skillService';
+import {
+  adventureBonus,
+  canRaiseSkill,
+  planAdventureUnlocks,
+  raiseSkillRank,
+  skillsForClass,
+  skillsForClassCategory,
+} from '../src/domain/services/skillService';
 import { equipItemRecord, purchaseItemRecord, unequipItemRecord } from '../src/domain/services/equipmentService';
 import { attributeBreakdown, classStatBonus, createBaseStats, equippedItems, getEffectiveStats } from '../src/domain/services/statsService';
 import { CHARACTER_CLASS_IDS, ITEM_RARITIES, QUEST_CATEGORIES, STAT_KEYS, type Character, type CharacterSkill, type Item, type Player, type PlayerInventory, type Quest, type QuestCompletion, type QuestOccurrence } from '../src/domain/types';
@@ -78,6 +101,7 @@ function character(overrides: Partial<Character> = {}): Character {
     level: 1,
     experience: 0,
     unspentStatPoints: 0,
+    unspentSkillPoints: 0,
     stats: createBaseStats(),
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -147,8 +171,10 @@ assert.deepEqual(oneLevel, {
   level: 2,
   experience: 0,
   unspentStatPoints: 3,
+  unspentSkillPoints: 2,
   levelsGained: 1,
 });
+assert.equal(applyExperience(character(), 383).unspentSkillPoints, 4);
 
 const almost = applyExperience(character(), 99);
 assert.equal(almost.level, 1);
@@ -427,10 +453,27 @@ for (const stat of STAT_KEYS) {
 }
 
 assert.equal(CHARACTER_CLASSES.length, 4);
-assert.equal(SKILLS.length, 12);
-assert.equal(isSkillAvailable(SKILLS.find((skill) => skill.id === 'discipline')!, hero), true);
-assert.equal(isSkillAvailable(SKILLS.find((skill) => skill.id === 'insight')!, hero), false);
-assert.equal(isSkillAvailable(SKILLS.find((skill) => skill.id === 'endurance')!, hero), false);
+assert.equal(SKILLS.length, 68);
+assert.equal(
+  canRaiseSkill(character({ classId: 'warrior', unspentSkillPoints: 1 }), [], 'warrior_core'),
+  true,
+);
+assert.equal(
+  canRaiseSkill(character({ classId: 'warrior', unspentSkillPoints: 1 }), [], 'discipline'),
+  false,
+);
+assert.equal(
+  canRaiseSkill(character({ classId: 'warrior', unspentSkillPoints: 1 }), [], 'insight'),
+  false,
+);
+assert.equal(
+  canRaiseSkill(
+    character({ classId: 'warrior', unspentSkillPoints: 1 }),
+    [{ characterId: 'character-1', skillId: 'warrior_core', level: 1, unlockedAt: timestamp }],
+    'discipline',
+  ),
+  true,
+);
 
 const main = createQuest({
   id: 'main-1',
@@ -893,8 +936,12 @@ for (const template of SYSTEM_QUEST_TEMPLATES) {
   assert.notEqual(english.title, vietnamese.title);
 }
 
-function owned(skillId: string, characterId = 'character-1'): CharacterSkill {
-  return { characterId, skillId, unlockedAt: timestamp };
+function owned(skillId: string, characterId = 'character-1', level = 1): CharacterSkill {
+  return { characterId, skillId, level, unlockedAt: timestamp };
+}
+
+function skillLevels(...ids: string[]): Record<string, number> {
+  return Object.fromEntries(ids.map((id) => [id, 1]));
 }
 
 function checkSkills(): void {
@@ -904,15 +951,13 @@ function checkSkills(): void {
 
   for (const classId of CHARACTER_CLASS_IDS) {
     const classSkills = skillsForClass(classId);
-    assert.equal(classSkills.length, 3);
-    assert.deepEqual(
-      classSkills.map((skill) => skill.requiredLevel),
-      [1, 5, 10],
-    );
+    assert.equal(classSkills.length, 17);
+    assert.equal(skillsForClassCategory(classId, 'adventure').length, 3);
+    assert.equal(skillsForClassCategory(classId, 'passive').length, 6);
+    assert.equal(skillsForClassCategory(classId, 'active').length, 4);
+    assert.equal(skillsForClassCategory(classId, 'stat').length, 4);
     const entry = CHARACTER_CLASSES.find((item) => item.id === classId);
-    assert.equal(entry?.skillId, classSkills[0]?.id);
-    const english = en.skills[classSkills[0]!.id as keyof typeof en.skills];
-    const vietnamese = vi.skills[classSkills[0]!.id as keyof typeof vi.skills];
+    assert.equal(entry?.skillId, `${classId}_core`);
     for (const skill of classSkills) {
       const enSkill = en.skills[skill.id as keyof typeof en.skills];
       const viSkill = vi.skills[skill.id as keyof typeof vi.skills];
@@ -922,8 +967,10 @@ function checkSkills(): void {
       assert.ok(viSkill.name.length > 0);
       assert.notEqual(enSkill.name, viSkill.name);
     }
-    assert.equal(english.name, en.classes[classId].skillName);
-    assert.notEqual(english.name, vietnamese.name);
+    assert.equal(
+      en.skills[entry!.skillId as keyof typeof en.skills].name,
+      en.classes[classId].skillName,
+    );
   }
   assert.equal(skillsForClass('rogue').length, 0);
 
@@ -933,40 +980,36 @@ function checkSkills(): void {
     name: 'Adventurer',
     classId: 'warrior',
     avatarId: 'crest',
-    skillId: 'discipline',
     createdAt: timestamp,
   });
-  assert.equal(created.skill.skillId, 'discipline');
-  assert.deepEqual(planSkillUnlocks(created.character, [created.skill], timestamp), []);
-  assert.equal(planSkillUnlocks(created.character, [], timestamp)[0]?.skillId, 'discipline');
+  assert.equal(created.character.unspentSkillPoints, 0);
 
+  const atOne = character({ classId: 'warrior', level: 1 });
+  assert.deepEqual(
+    planAdventureUnlocks(atOne, [], timestamp).map((row) => row.skillId),
+    ['iron_march'],
+  );
   const atFive = character({ classId: 'warrior', level: 5 });
   assert.deepEqual(
-    planSkillUnlocks(atFive, [owned('discipline')], timestamp).map((row) => row.skillId),
-    ['endurance'],
+    planAdventureUnlocks(atFive, [owned('iron_march')], timestamp).map((row) => row.skillId),
+    ['war_trophy'],
   );
-  const atTen = character({ classId: 'mage', level: 10 });
+  assert.equal(canRaiseSkill(character({ classId: 'warrior', unspentSkillPoints: 2 }), [], 'iron_march'), false);
+
+  const spender = character({ classId: 'warrior', unspentSkillPoints: 3 });
+  const core = raiseSkillRank(spender, [], 'warrior_core', timestamp);
+  const unlocked = raiseSkillRank(core.character, core.skills, 'discipline', timestamp);
+  assert.equal(unlocked.character.unspentSkillPoints, 1);
+  assert.equal(unlocked.skills.some((row) => row.skillId === 'discipline' && row.level === 1), true);
+  assert.equal(canRaiseSkill(unlocked.character, unlocked.skills, 'endurance'), true);
+  assert.equal(canRaiseSkill(unlocked.character, unlocked.skills, 'unbreakable'), false);
+  const ranked = raiseSkillRank(unlocked.character, unlocked.skills, 'discipline', timestamp);
+  assert.equal(ranked.skills.find((row) => row.skillId === 'discipline')?.level, 2);
+  assert.equal(adventureBonus([owned('iron_march')]).runChanceBonus, 0.02);
   assert.deepEqual(
-    planSkillUnlocks(atTen, [owned('insight'), owned('deep-understanding')], timestamp).map(
-      (row) => row.skillId,
-    ),
-    ['arcane-insight'],
+    skillsForClassCategory('warrior', 'adventure').map((skill) => skill.requiredLevel),
+    [1, 5, 10],
   );
-  const jumped = character({ classId: 'assassin', level: 11 });
-  assert.deepEqual(
-    planSkillUnlocks(jumped, [owned('veil')], timestamp).map((row) => row.skillId),
-    ['silent-momentum', 'perfect-execution'],
-  );
-  const full = planSkillUnlocks(
-    character({ classId: 'ranger', level: 10 }),
-    [owned('trail'), owned('adaptability'), owned('pathfinder')],
-    timestamp,
-  );
-  assert.deepEqual(full, []);
-  const again = planSkillUnlocks(atFive, [owned('discipline'), owned('endurance')], timestamp);
-  assert.deepEqual(again, []);
-  const keptSkill = planSkillUnlocks(atFive, [owned('discipline')], timestamp);
-  assert.equal(keptSkill.some((row) => row.skillId === 'discipline'), false);
 
   const physical = activeQuest({ category: 'fitness', experienceReward: 60, goldReward: 25 });
   const context = {
@@ -978,7 +1021,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: physical,
-      unlockedSkillIds: ['discipline'],
+      skillLevels: skillLevels('discipline'),
       ...context,
     }),
     6,
@@ -987,7 +1030,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: physical,
-      unlockedSkillIds: ['discipline', 'discipline'],
+      skillLevels: skillLevels('discipline', 'discipline'),
       ...context,
     }),
     6,
@@ -996,7 +1039,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: physical,
-      unlockedSkillIds: ['discipline', 'endurance'],
+      skillLevels: skillLevels('discipline', 'endurance'),
       ...context,
     }),
     12,
@@ -1005,7 +1048,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 15,
       quest: activeQuest({ category: 'fitness', difficulty: 'trivial', experienceReward: 15 }),
-      unlockedSkillIds: ['discipline'],
+      skillLevels: skillLevels('discipline'),
       ...context,
     }),
     2,
@@ -1015,7 +1058,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: study,
-      unlockedSkillIds: ['discipline'],
+      skillLevels: skillLevels('discipline'),
       occurrences: [],
       quests: [study],
       completedAt: context.completedAt,
@@ -1037,7 +1080,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: customHome.experienceReward,
       quest: customHome,
-      unlockedSkillIds: ['discipline', 'insight', 'veil', 'trail', 'endurance', 'pathfinder'],
+      skillLevels: skillLevels('discipline', 'insight', 'veil', 'trail', 'endurance', 'pathfinder'),
       occurrences: [],
       quests: [customHome],
       completedAt: context.completedAt,
@@ -1057,7 +1100,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: customFitness.experienceReward,
       quest: customFitness,
-      unlockedSkillIds: ['discipline'],
+      skillLevels: skillLevels('discipline'),
       occurrences: [],
       quests: [customFitness],
       completedAt: context.completedAt,
@@ -1074,7 +1117,7 @@ function checkSkills(): void {
     completedAt: '2026-11-18T03:00:00.000Z',
     unlockedAchievementIds: [],
     questsCompletedBefore: 0,
-    unlockedSkillIds: ['discipline'],
+    skillLevels: skillLevels('discipline'),
   });
   assert.equal(matched.completion.baseExperience, 60);
   assert.equal(matched.completion.bonusExperience, 6);
@@ -1095,7 +1138,7 @@ function checkSkills(): void {
     completedAt: timestamp,
     unlockedAchievementIds: [],
     questsCompletedBefore: 0,
-    unlockedSkillIds: ['discipline'],
+    skillLevels: skillLevels('discipline'),
   });
   assert.equal(plain.completion.baseExperience, 60);
   assert.equal(plain.completion.bonusExperience, 0);
@@ -1111,7 +1154,7 @@ function checkSkills(): void {
     completedAt: timestamp,
     unlockedAchievementIds: [],
     questsCompletedBefore: 1,
-    unlockedSkillIds: ['discipline', 'endurance'],
+    skillLevels: skillLevels('discipline', 'endurance'),
   });
   assert.deepEqual(stacked.completion.bonusLines, [
     { skillId: 'discipline', experience: 6 },
@@ -1141,7 +1184,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: daily,
-      unlockedSkillIds: ['unbreakable'],
+      skillLevels: skillLevels('unbreakable'),
       occurrences: [yesterdayDone],
       quests: [daily, otherDaily],
       completedAt: today,
@@ -1152,7 +1195,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: daily,
-      unlockedSkillIds: ['unbreakable'],
+      skillLevels: skillLevels('unbreakable'),
       occurrences: [],
       quests: [daily],
       completedAt: today,
@@ -1168,7 +1211,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: daily,
-      unlockedSkillIds: ['silent-momentum'],
+      skillLevels: skillLevels('silent-momentum'),
       occurrences: [todayDone],
       quests: [daily, otherDaily],
       completedAt: today,
@@ -1207,7 +1250,7 @@ function checkSkills(): void {
         }
       : todayDone,
     occurrences: [todayDone],
-    unlockedSkillIds: ['silent-momentum'],
+    skillLevels: skillLevels('silent-momentum'),
   });
   const secondDay = resolveQuestCompletion({
     quest: daily,
@@ -1220,7 +1263,7 @@ function checkSkills(): void {
     quests: [daily],
     occurrence: nextDay,
     occurrences: [],
-    unlockedSkillIds: ['silent-momentum'],
+    skillLevels: skillLevels('silent-momentum'),
   });
   assert.equal(firstDay.completion.baseExperience, 60);
   assert.equal(firstDay.completion.bonusExperience, 6);
@@ -1266,7 +1309,7 @@ function checkSkills(): void {
         questsCompletedBefore: 1,
         quests: [daily],
         occurrence: { ...firstDay.occurrence!, status: 'completed' },
-        unlockedSkillIds: ['silent-momentum'],
+        skillLevels: skillLevels('silent-momentum'),
       }),
     (error: unknown) => error instanceof DomainError && error.message === 'already_complete',
   );
@@ -1276,7 +1319,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 110,
       quest: hard,
-      unlockedSkillIds: ['perfect-execution'],
+      skillLevels: skillLevels('perfect-execution'),
       occurrences: [],
       quests: [hard],
       completedAt: today,
@@ -1287,7 +1330,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: physical,
-      unlockedSkillIds: ['perfect-execution'],
+      skillLevels: skillLevels('perfect-execution'),
       occurrences: [],
       quests: [physical],
       completedAt: today,
@@ -1307,7 +1350,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: mainQuest,
-      unlockedSkillIds: ['arcane-insight'],
+      skillLevels: skillLevels('arcane-insight'),
       occurrences: [],
       quests: [mainQuest, child],
       completedAt: today,
@@ -1318,7 +1361,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: child,
-      unlockedSkillIds: ['arcane-insight'],
+      skillLevels: skillLevels('arcane-insight'),
       occurrences: [],
       quests: [mainQuest, child],
       completedAt: today,
@@ -1330,7 +1373,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: weekly,
-      unlockedSkillIds: ['pathfinder'],
+      skillLevels: skillLevels('pathfinder'),
       occurrences: [],
       quests: [weekly],
       completedAt: today,
@@ -1343,7 +1386,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: outing,
-      unlockedSkillIds: ['trail'],
+      skillLevels: skillLevels('trail'),
       occurrences: [],
       quests: [outing],
       completedAt: today,
@@ -1354,7 +1397,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: gathering,
-      unlockedSkillIds: ['trail'],
+      skillLevels: skillLevels('trail'),
       occurrences: [],
       quests: [gathering],
       completedAt: today,
@@ -1365,7 +1408,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: gathering,
-      unlockedSkillIds: ['adaptability'],
+      skillLevels: skillLevels('adaptability'),
       occurrences: [],
       quests: [gathering],
       completedAt: today,
@@ -1376,7 +1419,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: 60,
       quest: outing,
-      unlockedSkillIds: ['discipline', 'insight', 'veil'],
+      skillLevels: skillLevels('discipline', 'insight', 'veil'),
       occurrences: [],
       quests: [outing],
       completedAt: today,
@@ -1398,7 +1441,7 @@ function checkSkills(): void {
     passiveExperienceBonus({
       baseExperience: customExplore.experienceReward,
       quest: customExplore,
-      unlockedSkillIds: ['trail'],
+      skillLevels: skillLevels('trail'),
       occurrences: [],
       quests: [customExplore],
       completedAt: today,
@@ -1434,7 +1477,7 @@ function checkSkills(): void {
         completedAt: timestamp,
         unlockedAchievementIds: [],
         questsCompletedBefore: 0,
-        unlockedSkillIds: ['discipline'],
+        skillLevels: skillLevels('discipline'),
       }),
     (error: unknown) => error instanceof DomainError && error.message === 'not_active',
   );
@@ -1452,7 +1495,7 @@ function checkRewardNotices(): void {
     completedAt: timestamp,
     unlockedAchievementIds: [],
     questsCompletedBefore: 0,
-    unlockedSkillIds: ['trail'],
+    skillLevels: skillLevels('trail'),
   });
   const quietNotice = questRewardNotice(quiet);
   assert.equal(quietNotice.completion.bonusExperience, 0);
@@ -1471,7 +1514,7 @@ function checkRewardNotices(): void {
     completedAt: timestamp,
     unlockedAchievementIds: [],
     questsCompletedBefore: 1,
-    unlockedSkillIds: ['trail'],
+    skillLevels: skillLevels('trail'),
   });
   const oneNotice = questRewardNotice(one);
   assert.deepEqual(oneNotice.completion.bonusLines, [{ skillId: 'trail', experience: 6 }]);
@@ -1486,7 +1529,7 @@ function checkRewardNotices(): void {
     completedAt: timestamp,
     unlockedAchievementIds: [],
     questsCompletedBefore: 2,
-    unlockedSkillIds: ['discipline', 'endurance'],
+    skillLevels: skillLevels('discipline', 'endurance'),
   });
   const manyNotice = questRewardNotice(many);
   assert.equal(manyNotice.completion.bonusLines.length, 2);
@@ -1585,7 +1628,7 @@ function checkRewardNotices(): void {
       questsCompletedBefore: 0,
       quests: [daily],
       occurrence: firstOccurrence,
-      unlockedSkillIds: ['trail'],
+      skillLevels: skillLevels('trail'),
     }),
   );
   const secondNotice = questRewardNotice(
@@ -1599,7 +1642,7 @@ function checkRewardNotices(): void {
       questsCompletedBefore: 1,
       quests: [daily],
       occurrence: secondOccurrence,
-      unlockedSkillIds: [],
+      skillLevels: skillLevels(),
     }),
   );
   assert.equal(firstNotice.completion.occurrenceId, 'notice-day-1');
@@ -1942,12 +1985,9 @@ function checkAchievementRules(): void {
   assert.equal(findMilestone('skilled-adventurer-6'), null);
   assert.equal(findMilestone('skilled-adventurer-9'), null);
   assert.equal(findMilestone('skilled-adventurer-12'), null);
-  const warriorSkills = planSkillUnlocks(
-    character({ classId: 'warrior', level: 10 }),
-    [],
-    timestamp,
-  ).map((row) => row.skillId);
-  assert.deepEqual(warriorSkills, ['discipline', 'endurance', 'unbreakable']);
+  const warriorSkills = skillsForClass('warrior').map((row) => row.id);
+  assert.ok(skillsForClassCategory('warrior', 'passive').some((row) => row.id === 'discipline'));
+  assert.ok(skillsForClassCategory('warrior', 'stat').some((row) => row.id === 'might'));
   assert.equal(warriorSkills.includes('insight'), false);
 
   const beforeLevel = character({ level: 4, experience: 790 });
@@ -2843,8 +2883,68 @@ function checkActivityRules(): void {
   assert.equal(upcomingMilestone([]), null);
 }
 
+function checkCampaignRules(): void {
+  assert.deepEqual([...CAMPAIGN_CHAPTER_STAGE_COUNTS], [5, 10, 15, 15, 15]);
+  assert.equal(CAMPAIGN_CHAPTERS.length, 5);
+  assert.equal(campaignStageCount(1), 5);
+  assert.equal(campaignStageCount(2), 10);
+  assert.equal(campaignStageCount(3), 15);
+  assert.equal(CAMPAIGN_CHAPTERS.reduce((total, chapter) => total + chapter.stageCount, 0), 60);
+  assert.equal(findCampaignStage(1, 0)?.id, 'campaign-ch1-st1');
+  assert.ok(skillsForClassCategory('mage', 'active').some((skill) => skill.id === 'arcane_bolt'));
+  assert.ok(skillsForClassCategory('warrior', 'active').some((skill) => skill.id === 'power_strike'));
+  assert.ok(skillDamage('power_strike', {
+    nameKey: 'x',
+    hp: 10,
+    maxHp: 10,
+    mp: 10,
+    maxMp: 10,
+    attack: 10,
+    magic: 5,
+    defense: 3,
+    agility: 4,
+  }, 1) > 0);
+
+  const emptyInventory = {
+    playerId: 'p',
+    entries: [],
+    equipment: { playerId: 'p', weaponItemId: null, armorItemId: null, accessoryItemId: null },
+  };
+  const progress = defaultCampaignProgress('p', timestamp);
+  const battle = startCampaignBattle(progress, character({ classId: 'ranger', level: 3 }), emptyInventory, []);
+  assert.equal(battle.outcome, 'ongoing');
+  assert.equal(battle.stageIndex, 0);
+
+  let state = battle;
+  for (let i = 0; i < 40 && state.outcome === 'ongoing'; i += 1) {
+    state = resolveCampaignAction(state, 'attack', null, 1, 0.2);
+  }
+  assert.equal(state.outcome, 'victory');
+
+  const stage = findCampaignStage(1, 0)!;
+  const win = planCampaignRewards(stage, 'victory', 100, [], EQUIPMENT_CATALOG.map((item) => item.id), 0.99);
+  assert.equal(win.experience, stage.experienceReward);
+  assert.ok(win.experience < 40);
+  assert.equal(win.goldLost, 0);
+  const loss = planCampaignRewards(stage, 'defeat', 100, [], [], 0.5);
+  assert.equal(loss.goldLost, stage.defeatGoldLoss);
+  assert.equal(loss.experience, 0);
+
+  const advanced = advanceCampaignProgress(progress, stage, timestamp);
+  assert.equal(advanced.stagesCleared, 1);
+  assert.equal(nextPlayableStage(advanced)?.stageIndex, 1);
+
+  let chapterDone = defaultCampaignProgress('p', timestamp);
+  for (let stageIndex = 0; stageIndex < 5; stageIndex += 1) {
+    chapterDone = advanceCampaignProgress(chapterDone, findCampaignStage(1, stageIndex)!, timestamp);
+  }
+  assert.equal(chapterDone.chapterIndex, 2);
+  assert.equal(chapterDone.stagesCleared, 0);
+}
+
 checkActivityRules();
 checkAchievementRules();
+checkCampaignRules();
 checkCompletionRollback()
   .then(() => checkProgressPersistence())
   .then(() => checkRewardBackfill())

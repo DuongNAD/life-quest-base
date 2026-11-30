@@ -1,7 +1,15 @@
 import { findCharacterClass } from '@/domain/catalog/classes';
 import { findCatalogItem } from '@/domain/catalog/items';
 import { BASE_STAT_VALUE, CLASS_PRIMARY_STAT_BONUS } from '@/domain/rules';
-import type { Character, CharacterStats, Item, PlayerInventory, StatKey } from '@/domain/types';
+import { skillTreeStatBonus } from '@/domain/services/skillService';
+import type {
+  Character,
+  CharacterSkill,
+  CharacterStats,
+  Item,
+  PlayerInventory,
+  StatKey,
+} from '@/domain/types';
 import { STAT_KEYS } from '@/domain/types';
 
 export function createBaseStats(): CharacterStats {
@@ -71,6 +79,7 @@ export interface AttributeBreakdown {
   grown: number;
   classBonus: number;
   equipment: number;
+  skills: number;
   effective: number;
 }
 
@@ -85,38 +94,41 @@ export function equipmentStatBonus(equipped: readonly Item[], stat: StatKey): nu
 
 /**
  * Base is the starting attribute. Grown is the stored value above that base.
- * Class and equipment are derived. None of those derived parts are stored.
+ * Class, equipment, and skill-tree stats are derived and never stored.
  */
 export function attributeBreakdown(
   character: Character,
   equipped: readonly Item[],
   stat: StatKey,
+  unlockedSkills: readonly CharacterSkill[] = [],
 ): AttributeBreakdown {
   const base = BASE_STAT_VALUE;
   const grown = character.stats[stat] - base;
   const classBonus = classStatBonus(character.classId, stat);
   const equipment = equipmentStatBonus(equipped, stat);
+  const skills = skillTreeStatBonus(unlockedSkills, stat);
   return {
     base,
     grown,
     classBonus,
     equipment,
-    effective: character.stats[stat] + classBonus + equipment,
+    skills,
+    effective: character.stats[stat] + classBonus + equipment + skills,
   };
 }
 
 /**
- * Effective attributes are stored attributes plus the class primary bonus
- * and the bonuses of equipped items. Those bonuses are not written back
- * onto the character.
+ * Effective attributes are stored attributes plus class, gear, and skill-tree
+ * stat nodes. Those bonuses are not written back onto the character.
  */
 export function getEffectiveStats(
   character: Character,
   equipped: readonly Item[],
+  unlockedSkills: readonly CharacterSkill[] = [],
 ): CharacterStats {
   const totals = createBaseStats();
   for (const key of STAT_KEYS) {
-    totals[key] = attributeBreakdown(character, equipped, key).effective;
+    totals[key] = attributeBreakdown(character, equipped, key, unlockedSkills).effective;
   }
   return totals;
 }

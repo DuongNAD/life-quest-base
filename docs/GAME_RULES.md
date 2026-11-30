@@ -179,6 +179,12 @@ Achievements open once, when the save first meets the mark. Lifetime gold earned
 | Skilled Adventurer | 1 / 2 / 3 passive skills unlocked |
 | Coinpurse | 100 gold earned |
 
+## Campaign story combat
+
+The Story tab is a separate loop from IRL Main Story quests. It has five chapters with 5, 10, 15, 15, and 15 stages. Stages clear in order. Clearing a chapter opens the next.
+
+Each battle is turn-based. The player chooses Attack, Skill, or Run. Attack deals physical damage. Skill spends MP for a stronger class strike. Run may flee based on agility; a failed run lets the enemy strike. Effective attributes and equipped gear feed player combat stats. Victory grants a small amount of experience and gold, and may drop an unowned catalog item. Defeat subtracts a fixed gold cost (never below zero). Fleeing changes nothing in the save. Daily and weekly quests remain the main experience source.
+
 ## What the rules refuse
 
 - Negative experience, gold, or attributes

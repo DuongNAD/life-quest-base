@@ -27,6 +27,7 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" options={{ title: t('navigation.home') }} />
       <Tabs.Screen name="quests" options={{ title: t('navigation.quests') }} />
+      <Tabs.Screen name="campaign" options={{ title: t('navigation.campaign') }} />
       <Tabs.Screen name="character" options={{ title: t('navigation.character') }} />
       <Tabs.Screen name="rewards" options={{ title: t('navigation.rewards') }} />
       <Tabs.Screen name="progress" options={{ title: t('navigation.progress') }} />

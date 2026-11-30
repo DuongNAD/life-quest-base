@@ -121,6 +121,8 @@ export default function RootLayout() {
               <Stack.Screen name="quest/[id]" />
               <Stack.Screen name="quest/edit" />
               <Stack.Screen name="quest/board" />
+              <Stack.Screen name="campaign/battle" />
+              <Stack.Screen name="character/skills" />
             </Stack>
           </AppShell>
         </ThemeProvider>

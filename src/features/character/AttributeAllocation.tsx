@@ -15,6 +15,7 @@ import { attributeBreakdown, equippedItems } from '@/domain/services/statsServic
 import { STAT_KEYS, type Character, type Item, type PlayerInventory, type StatKey } from '@/domain/types';
 import { allocateAttributes } from '@/game/commands/allocateAttributes';
 import { formatNumber } from '@/lib/format';
+import { useSkillStore } from '@/stores/skillStore';
 import { colors, spacing } from '@/theme';
 
 function emptySpend(): Record<StatKey, number> {
@@ -29,6 +30,7 @@ interface AttributeAllocationProps {
 
 export function AttributeAllocation({ character, inventory, items }: AttributeAllocationProps) {
   const { t } = useTranslation();
+  const skills = useSkillStore((state) => state.skills);
   const [staged, setStaged] = useState(emptySpend);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,12 +89,13 @@ export function AttributeAllocation({ character, inventory, items }: AttributeAl
       <Panel>
         <AppText variant="caption">{t('character.attributesCaption')}</AppText>
         {STAT_KEYS.map((key) => {
-          const breakdown = attributeBreakdown(character, equipped, key);
+          const breakdown = attributeBreakdown(character, equipped, key, skills);
           const parts = [
             t('character.breakdownBase', { value: formatNumber(breakdown.base) }),
             t('character.breakdownGrown', { value: formatNumber(breakdown.grown) }),
             t('character.breakdownClass', { value: formatNumber(breakdown.classBonus) }),
             t('character.breakdownGear', { value: formatNumber(breakdown.equipment) }),
+            t('character.breakdownSkills', { value: formatNumber(breakdown.skills) }),
           ];
           const preview = staged[key] > 0 ? breakdown.effective + staged[key] : null;
           return (

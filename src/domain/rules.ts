@@ -7,6 +7,15 @@ export const LEVEL_EXPERIENCE_EXPONENT = 1.5;
 /** Unspent attribute points granted each time the character gains a level. */
 export const STAT_POINTS_PER_LEVEL = 3;
 
+/** Skill-tree points granted each time the character gains a level. */
+export const SKILL_POINTS_PER_LEVEL = 2;
+
+/** Highest rank a skill can reach in the tree. */
+export const SKILL_MAX_LEVEL = 5;
+
+/** Active skills that may be equipped for Story combat at once. */
+export const MAX_EQUIPPED_ACTIVE_SKILLS = 5;
+
 /** Added to each of a class's primary attributes. It is not stored on the character. */
 export const CLASS_PRIMARY_STAT_BONUS = 3;
 
@@ -42,3 +51,10 @@ export const QUEST_GOLD: Record<QuestDifficulty, number> = {
   epic: 100,
   legendary: 200,
 };
+
+/** Campaign combat stays a side loop. Daily quests remain the main EXP source. */
+export const CAMPAIGN_CHAPTER_STAGE_COUNTS = [5, 10, 15, 15, 15] as const;
+export const CAMPAIGN_SKILL_MP_COST = 8;
+export const CAMPAIGN_RUN_BASE_CHANCE = 0.35;
+export const CAMPAIGN_RUN_AGILITY_FACTOR = 0.02;
+export const CAMPAIGN_RUN_MAX_CHANCE = 0.8;

@@ -12,6 +12,7 @@ The app has five tabs.
 | --- | --- |
 | Home | The current character, experience, gold, and active quests |
 | Quests | The quest log and the quest board: the main story, today's dailies, this week's quests, accepted side quests, and quests the player wrote |
+| Story | Turn-based campaign stages (Attack / Skill / Run). Separate from the IRL Main Story quest board |
 | Character | Identity, attribute allocation, profile editing, equipment, inventory, and skills |
 | Rewards | Gold on hand, gold earned, and the equipment shop |
 | Progress | Level progress, milestone achievements, and reward history |

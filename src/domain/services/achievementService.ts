@@ -281,6 +281,7 @@ export function applyAchievementRewards(
       level: progress.level,
       experience: progress.experience,
       unspentStatPoints: progress.unspentStatPoints,
+      unspentSkillPoints: progress.unspentSkillPoints,
       updatedAt,
     };
     nextPlayer = {

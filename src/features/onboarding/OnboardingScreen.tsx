@@ -227,7 +227,7 @@ export function OnboardingScreen() {
                     {t('onboarding.bonus', { value: CLASS_PRIMARY_STAT_BONUS })}
                   </AppText>
                   <AppText variant="caption">
-                    {t('onboarding.startingSkill')}: {t(`skills.${entry.skillId}.name`)}
+                    {t('onboarding.startingSkill')}: {t(`classes.${entry.id}.skillName`)}
                   </AppText>
                 </Pressable>
               );
@@ -255,7 +255,8 @@ export function OnboardingScreen() {
                 {selectedClass.primaryStats.map((stat) => t(`stats.abbr.${stat}`)).join(' · ')}
               </AppText>
               <AppText variant="caption">
-                {t(`skills.${selectedClass.skillId}.name`)} — {t(`skills.${selectedClass.skillId}.description`)}
+                {t(`classes.${selectedClass.id}.skillName`)} —{' '}
+                {t(`classes.${selectedClass.id}.skillDescription`)}
               </AppText>
             </View>
           </View>

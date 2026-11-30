@@ -1,6 +1,6 @@
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, spacing } from '@/theme';
+import { colors, fonts, spacing } from '@/theme';
 
 interface BootMessageProps {
   title: string;
@@ -24,12 +24,6 @@ export function BootMessage({ title, message, retryLabel, onRetry }: BootMessage
   );
 }
 
-const serif = Platform.select({
-  ios: 'Georgia',
-  android: 'serif',
-  default: 'Georgia',
-});
-
 const styles = StyleSheet.create({
   wrap: {
     gap: spacing.md,
@@ -37,19 +31,19 @@ const styles = StyleSheet.create({
     maxWidth: 420,
   },
   eyebrow: {
-    fontFamily: serif,
+    fontFamily: fonts.label,
     color: colors.gold,
-    letterSpacing: 2,
+    letterSpacing: 0.8,
     fontSize: 12,
   },
   title: {
-    fontFamily: serif,
+    fontFamily: fonts.title,
     color: colors.ivory,
     fontSize: 28,
     lineHeight: 34,
   },
   message: {
-    fontFamily: serif,
+    fontFamily: fonts.body,
     color: colors.parchmentDim,
     fontSize: 16,
     lineHeight: 22,
@@ -63,9 +57,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   retryLabel: {
-    fontFamily: serif,
+    fontFamily: fonts.label,
     color: colors.gold,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
     fontSize: 13,
   },
 });

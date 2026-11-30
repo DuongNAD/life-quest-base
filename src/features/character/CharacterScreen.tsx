@@ -4,14 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { CharacterMark } from '@/components/character/CharacterMark';
 import { DestinationHeader } from '@/components/layout/DestinationHeader';
 import { ResponsiveColumns } from '@/components/layout/ResponsiveColumns';
-import { Panel, ProgressBar, Rule, Screen } from '@/components/ui';
+import { Panel, ProgressBar, Screen } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
 import { experienceToAdvance } from '@/domain/services/levelService';
-import { skillsForClass } from '@/domain/services/skillService';
 import { AttributeAllocation } from '@/features/character/AttributeAllocation';
 import { EquipmentBoard } from '@/features/character/EquipmentBoard';
 import { ProfileEditor } from '@/features/character/ProfileEditor';
-import { SkillTree } from '@/features/character/SkillTree';
+import { SkillLoadout } from '@/features/character/SkillLoadout';
 import { formatNumber } from '@/lib/format';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { usePlayerStore } from '@/stores/playerStore';
@@ -41,7 +40,6 @@ export function CharacterScreen() {
   const className = character.classId
     ? t(`classes.${character.classId}.name`)
     : t('character.unchosen');
-  const startingSkill = skillsForClass(character.classId).find((skill) => skill.requiredLevel === 1);
 
   const identity = (
     <Panel style={styles.identityPanel}>
@@ -65,14 +63,11 @@ export function CharacterScreen() {
           required: formatNumber(required),
         })}
       </AppText>
-      {startingSkill ? (
-        <View style={styles.skill}>
-          <Rule />
-          <AppText variant="label">{t('character.startingSkill')}</AppText>
-          <AppText variant="heading">{t(`skills.${startingSkill.id}.name`)}</AppText>
-          <AppText variant="caption">{t(`skills.${startingSkill.id}.description`)}</AppText>
-        </View>
-      ) : null}
+      <AppText variant="caption">
+        {t('character.skillPoints', { count: formatNumber(character.unspentSkillPoints) })}
+        {' · '}
+        {t('character.unspent', { count: formatNumber(character.unspentStatPoints) })}
+      </AppText>
     </Panel>
   );
 
@@ -88,15 +83,11 @@ export function CharacterScreen() {
           <>
             {identity}
             <EquipmentBoard />
+            <SkillLoadout character={character} unlocked={unlockedSkills} />
             <AttributeAllocation character={character} inventory={inventory} items={items} />
           </>
         }
-        aside={
-          <>
-            <ProfileEditor character={character} />
-            <SkillTree character={character} unlocked={unlockedSkills} />
-          </>
-        }
+        aside={<ProfileEditor character={character} />}
       />
     </Screen>
   );
@@ -119,8 +110,5 @@ const styles = StyleSheet.create({
   level: {
     alignItems: 'flex-end',
     gap: 2,
-  },
-  skill: {
-    gap: spacing.sm,
   },
 });

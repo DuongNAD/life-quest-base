@@ -447,4 +447,50 @@ COMMIT;
 `;
 }
 
+/** Campaign progress for the turn-based story loop. Independent of IRL Main Story quests. */
+export function migrationV8Sql(): string {
+  return `
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS campaign_progress (
+  player_id TEXT PRIMARY KEY NOT NULL,
+  chapter_index INTEGER NOT NULL DEFAULT 1 CHECK (chapter_index >= 1),
+  stages_cleared INTEGER NOT NULL DEFAULT 0 CHECK (stages_cleared >= 0),
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (player_id) REFERENCES players (id)
+);
+
+PRAGMA user_version = 8;
+COMMIT;
+`;
+}
+
+/**
+ * Skill tree currency, skill ranks, and equipped active loadout.
+ * Existing character_skills rows stay unlocked at level 1. No new skills are auto-granted.
+ * Existing characters receive 2 skill points per level already gained (after 1).
+ */
+export function migrationV9Sql(): string {
+  return `
+BEGIN;
+
+ALTER TABLE characters ADD COLUMN unspent_skill_points INTEGER NOT NULL DEFAULT 0;
+UPDATE characters SET unspent_skill_points = CASE WHEN level > 1 THEN 2 * (level - 1) ELSE 0 END;
+
+ALTER TABLE character_skills ADD COLUMN skill_level INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE IF NOT EXISTS character_equipped_skills (
+  character_id TEXT NOT NULL,
+  skill_id TEXT NOT NULL,
+  slot INTEGER NOT NULL CHECK (slot >= 0 AND slot < 5),
+  PRIMARY KEY (character_id, slot),
+  UNIQUE (character_id, skill_id),
+  FOREIGN KEY (character_id) REFERENCES characters (id)
+);
+
+PRAGMA user_version = 9;
+COMMIT;
+`;
+}
+
 
