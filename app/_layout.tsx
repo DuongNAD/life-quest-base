@@ -1,0 +1,143 @@
+import 'react-native-gesture-handler';
+import 'react-native-reanimated';
+import '@/i18n';
+
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { useTranslation } from 'react-i18next';
+
+import { AppShell } from '@/components/layout/AppShell';
+import { BootMessage } from '@/components/ui/BootMessage';
+import { bootstrapGame } from '@/game/bootstrap';
+import { fontAssets } from '@/theme/fonts';
+import { colors } from '@/theme/tokens';
+
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+const navigationTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: colors.background,
+    card: colors.backgroundRaised,
+    primary: colors.gold,
+    text: colors.ivory,
+    border: colors.line,
+    notification: colors.gold,
+  },
+};
+
+export default function RootLayout() {
+  const { t } = useTranslation();
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const [booted, setBooted] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      document.body.style.backgroundColor = colors.background;
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    bootstrapGame()
+      .then(() => {
+        if (active) {
+          setBooted(true);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) {
+          return;
+        }
+        setBootError('save');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+
+  const fontMessage = fontError ? t('notifications.fontsFailed') : null;
+  const errorMessage = fontMessage ?? (bootError ? t('notifications.saveFailed') : null);
+  const ready = fontsLoaded && booted && !errorMessage;
+
+  useEffect(() => {
+    if (ready || errorMessage) {
+      SplashScreen.hideAsync().catch(() => undefined);
+    }
+  }, [ready, errorMessage]);
+
+  if (errorMessage) {
+    return (
+      <View style={styles.boot}>
+        <StatusBar style="light" />
+        <BootMessage
+          title={t('notifications.roadClosed')}
+          message={errorMessage}
+          retryLabel={t('notifications.tryAgain')}
+          onRetry={
+            fontMessage
+              ? undefined
+              : () => {
+                  setBootError(null);
+                  setBooted(false);
+                  setAttempt((value) => value + 1);
+                }
+          }
+        />
+      </View>
+    );
+  }
+
+  if (!ready) {
+    return <View style={styles.boot} />;
+  }
+
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <ThemeProvider value={navigationTheme}>
+          <StatusBar style="light" />
+          <AppShell>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: colors.background },
+              }}
+            >
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+              <Stack.Screen name="settings" />
+              <Stack.Screen name="quest/[id]" />
+              <Stack.Screen name="quest/edit" />
+              <Stack.Screen name="quest/board" />
+            </Stack>
+          </AppShell>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  boot: {
+    flex: 1,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
