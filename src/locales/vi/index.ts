@@ -24,6 +24,7 @@ export const vi: Locale = {
     haveAccount: 'Đã có tài khoản? Đăng nhập',
     invalidCredentials: 'Nhập email hợp lệ và mật khẩu ít nhất 6 ký tự.',
     checkEmail: 'Kiểm tra email để xác nhận tài khoản, rồi đăng nhập.',
+    accountExists: 'Tài khoản đã được tạo. Vui lòng đăng nhập.',
     signOut: 'Đăng xuất',
   },
   onboarding: {

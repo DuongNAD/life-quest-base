@@ -29,15 +29,7 @@
       "bundler": "metro"
     },
     "plugins": [
-      [
-        "expo-router",
-        {
-          "headers": {
-            "Cross-Origin-Embedder-Policy": "credentialless",
-            "Cross-Origin-Opener-Policy": "same-origin"
-          }
-        }
-      ],
+      "expo-router",
       "expo-font",
       [
         "expo-splash-screen",
@@ -56,10 +48,6 @@
     },
     "extra": {
       "router": {
-        "headers": {
-          "Cross-Origin-Embedder-Policy": "credentialless",
-          "Cross-Origin-Opener-Policy": "same-origin"
-        },
         "asyncRoutes": {
           "web": true
         }

@@ -22,6 +22,7 @@ export const en = {
     haveAccount: 'Already have an account? Sign in',
     invalidCredentials: 'Enter a valid email and a password of at least 6 characters.',
     checkEmail: 'Check your email to confirm the account, then sign in.',
+    accountExists: 'This account already exists. Please sign in.',
     signOut: 'Sign out',
   },
   onboarding: {

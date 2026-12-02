@@ -50,14 +50,38 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
         password,
       });
       if (signUpError) {
-        setError(signUpError.message);
+        const already =
+          /already|registered|exists/i.test(signUpError.message) ||
+          signUpError.code === 'user_already_exists';
+        setError(already ? t('auth.accountExists') : signUpError.message);
+        if (already) {
+          setMode('signIn');
+        }
         return;
       }
-      if (!data.session) {
-        setInfo(t('auth.checkEmail'));
+      if (data.session) {
+        onAuthenticated();
         return;
       }
-      onAuthenticated();
+
+      // Duplicate emails often return no session (and empty identities). Detect without staying signed in.
+      const emptyIdentities = !data.user?.identities?.length;
+      const { data: signedIn } = await supabase.auth.signInWithPassword({
+        email: trimmed,
+        password,
+      });
+      if (signedIn.session) {
+        await supabase.auth.signOut();
+        setError(t('auth.accountExists'));
+        setMode('signIn');
+        return;
+      }
+      if (emptyIdentities || data.user) {
+        setError(t('auth.accountExists'));
+        setMode('signIn');
+        return;
+      }
+      setInfo(t('auth.checkEmail'));
     } finally {
       setBusy(false);
     }

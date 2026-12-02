@@ -18,6 +18,7 @@ import { BootMessage } from '@/components/ui/BootMessage';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { bootstrapGame, resetBootstrap } from '@/game/bootstrap';
 import { initAuthListener, useAuthStore } from '@/stores/authStore';
+import { useSessionStore } from '@/stores/sessionStore';
 import { fontAssets } from '@/theme/fonts';
 import { colors } from '@/theme/tokens';
 
@@ -109,6 +110,22 @@ export default function RootLayout() {
                   setBooted(false);
                   setAttempt((value) => value + 1);
                 }
+          }
+          secondaryLabel={session ? t('auth.signOut') : undefined}
+          onSecondary={
+            session
+              ? () => {
+                  void useAuthStore
+                    .getState()
+                    .signOut()
+                    .then(() => {
+                      resetBootstrap();
+                      useSessionStore.getState().setNeedsOnboarding(true);
+                      setBootError(null);
+                      setBooted(false);
+                    });
+                }
+              : undefined
           }
         />
       </View>

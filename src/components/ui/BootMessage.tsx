@@ -7,19 +7,35 @@ interface BootMessageProps {
   message: string;
   retryLabel?: string;
   onRetry?: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 }
 
-export function BootMessage({ title, message, retryLabel, onRetry }: BootMessageProps) {
+export function BootMessage({
+  title,
+  message,
+  retryLabel,
+  onRetry,
+  secondaryLabel,
+  onSecondary,
+}: BootMessageProps) {
   return (
     <View style={styles.wrap}>
       <Text style={styles.eyebrow}>LIFEQUEST</Text>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.message}>{message}</Text>
-      {onRetry ? (
-        <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
-          <Text style={styles.retryLabel}>{retryLabel}</Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.actions}>
+        {onRetry ? (
+          <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
+            <Text style={styles.retryLabel}>{retryLabel}</Text>
+          </Pressable>
+        ) : null}
+        {onSecondary ? (
+          <Pressable accessibilityRole="button" onPress={onSecondary} style={styles.secondary}>
+            <Text style={styles.secondaryLabel}>{secondaryLabel}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -48,17 +64,31 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
   },
+  actions: {
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
   retry: {
     alignSelf: 'flex-start',
     borderWidth: 1,
     borderColor: colors.goldDeep,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    marginTop: spacing.sm,
   },
   retryLabel: {
     fontFamily: fonts.label,
     color: colors.gold,
+    letterSpacing: 0.6,
+    fontSize: 13,
+  },
+  secondary: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  secondaryLabel: {
+    fontFamily: fonts.label,
+    color: colors.parchmentDim,
     letterSpacing: 0.6,
     fontSize: 13,
   },

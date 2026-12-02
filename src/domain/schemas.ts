@@ -32,7 +32,10 @@ import {
 } from '@/domain/types';
 import { isCalendarDate } from '@/domain/services/recurrence';
 
-const isoTimestamp = z.iso.datetime();
+/** PostgREST returns offsets like +00:00; app writers use ...Z. Accept both, normalize to Z. */
+const isoTimestamp = z
+  .iso.datetime({ offset: true })
+  .transform((value) => new Date(value).toISOString());
 
 export const characterStatsSchema = z.object({
   strength: z.number().int().nonnegative(),
