@@ -74,6 +74,7 @@ src/
   layout/                 Breakpoints (mobile / tablet / desktop)
   theme/                  Tokens, fonts, typography
 docs/                     Product, rules, architecture, Android, screenshots
+supabase/migrations/      Postgres schema, RLS, item seed, auth helper
 scripts/                  check-game-rules.ts
 ```
 
@@ -83,18 +84,47 @@ Writes go: **Screen → game command → domain service → repository (Supabase
 
 - **Node.js** 20+ (Demo v1 verified on Node.js 22)
 - **npm** (ships with Node)
-- A Supabase project (this repo ships defaults for the LifeQuest project; override via `.env`)
+- A Supabase project with the LifeQuest schema applied (see [Own Supabase project](#own-supabase-project) below). The app also ships hardcoded defaults for the shared demo project if you leave `.env` empty.
 - Optional: Expo Go / Android emulator / iOS Simulator for native targets
 - Optional: Expo account + EAS CLI for Android APK cloud builds
 
 ## Getting started
 
 ```bash
-git clone git@github.com:Sotatek-HieuPham5/quest-life-sotatek.git LifeQuest
+git clone https://github.com/hieu-sakai02/life-quest-base.git LifeQuest
 cd LifeQuest
-cp .env.example .env   # set EXPO_PUBLIC_SUPABASE_URL + EXPO_PUBLIC_SUPABASE_ANON_KEY if needed
+cp .env.example .env
+# For your own backend: set EXPO_PUBLIC_SUPABASE_URL + EXPO_PUBLIC_SUPABASE_ANON_KEY
+# (and finish Own Supabase project steps first)
 npm install
 ```
+
+### Own Supabase project
+
+API keys alone are **not** enough. A fresh project needs schema, RLS, the item catalog seed, and email auth that can sign in without SMTP (this demo does not send confirmation mail).
+
+1. Create a project at [supabase.com](https://supabase.com) (any region).
+2. Open **SQL Editor** and run the migration files **in order**:
+   - [`supabase/migrations/20261130104207_lifequest_initial_schema.sql`](supabase/migrations/20261130104207_lifequest_initial_schema.sql) — tables, indexes, RLS, grants, item seed
+   - [`supabase/migrations/20261130104936_auto_confirm_email_on_signup.sql`](supabase/migrations/20261130104936_auto_confirm_email_on_signup.sql) — confirm email on signup (no SMTP)
+3. **Auth (choose one):**
+   - Keep the auto-confirm trigger from step 2, **or**
+   - Dashboard → **Authentication** → **Providers** → **Email** → turn **Confirm email** off (and you can skip the second migration).
+4. Copy keys from **Project Settings → API**:
+   - Project URL → `EXPO_PUBLIC_SUPABASE_URL`
+   - `anon` / publishable key → `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+5. Put them in `.env` (never commit the real `.env`; never put the `service_role` key in the app).
+6. `npm install` then start the app (web section below). Sign up with any email/password; onboarding should create the player save on your project.
+
+What you get after the SQL:
+
+| Piece | Purpose |
+| --- | --- |
+| Tables | `players`, `characters`, quests / occurrences / completions, `items`, inventory / equipment, skills, achievements, campaign, `settings` |
+| RLS | Each signed-in user only reads/writes rows where `player_id` / `id` = `auth.uid()`; `items` is read-only for all authenticated users |
+| Seed | 12 shop items (ids match `src/domain/catalog/items.ts`) |
+
+Optional CLI path (same SQL): install [Supabase CLI](https://supabase.com/docs/guides/cli), `supabase link --project-ref <ref>`, then `supabase db push`.
 
 ### Run on web (recommended for quick demo)
 
@@ -151,6 +181,7 @@ Full steps: [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md).
 - [Game rules](docs/GAME_RULES.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Android build](docs/ANDROID_BUILD.md)
+- [Supabase migrations](supabase/migrations/)
 - [Agent / contributor guide](Agent.md)
 
 ## Save data
@@ -158,9 +189,9 @@ Full steps: [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md).
 - Sign in / sign up with email (Supabase Auth)
 - Game rows live in Postgres with RLS (`auth.uid()` = `player_id`)
 - One character save per account; old local SQLite saves are **not** migrated
-- Env: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (see `.env.example`)
+- Env: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (see `.env.example` and [Own Supabase project](#own-supabase-project))
 - Sign out from Settings; the next launch returns to the auth screen
-- Project dashboard: [LifeQuest on Supabase](https://supabase.com/dashboard/project/gnzpslrjtdqrktpdcwec)
+- Shared demo dashboard (optional): [LifeQuest on Supabase](https://supabase.com/dashboard/project/gnzpslrjtdqrktpdcwec)
 
 ## License
 
