@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { refreshParty, watchPartyPings } from '@/game/commands/party';
@@ -15,30 +15,32 @@ function isAppVisible(appState: string | null | undefined = AppState.currentStat
 }
 
 export function usePartyRealtime(partyId: string | null): void {
-  useEffect(() => {
-    if (!partyId) {
-      return undefined;
-    }
-
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const unsubscribe = watchPartyPings(partyId, () => {
-      if (timer) {
-        clearTimeout(timer);
+  useFocusEffect(
+    useCallback(() => {
+      if (!partyId) {
+        return undefined;
       }
-      timer = setTimeout(() => {
-        timer = null;
-        void refreshParty(partyId).catch(() => undefined);
-      }, PING_DEBOUNCE_MS);
-    });
 
-    return () => {
-      if (timer) {
-        clearTimeout(timer);
-      }
-      unsubscribe();
-    };
-  }, [partyId]);
+      let timer: ReturnType<typeof setTimeout> | null = null;
+
+      const unsubscribe = watchPartyPings(partyId, () => {
+        if (timer) {
+          clearTimeout(timer);
+        }
+        timer = setTimeout(() => {
+          timer = null;
+          void refreshParty(partyId).catch(() => undefined);
+        }, PING_DEBOUNCE_MS);
+      });
+
+      return () => {
+        if (timer) {
+          clearTimeout(timer);
+        }
+        unsubscribe();
+      };
+    }, [partyId]),
+  );
 }
 
 /**

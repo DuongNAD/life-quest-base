@@ -723,9 +723,12 @@ export async function currentPartyUserId(): Promise<string> {
   return requireUserId();
 }
 
+let pingSubscriptionSeq = 0;
+
 export function subscribePartyPings(partyId: string, onPing: () => void): () => void {
+  pingSubscriptionSeq += 1;
   const channel = supabase
-    .channel(`party-pings:${partyId}`)
+    .channel(`party-pings:${partyId}:${pingSubscriptionSeq}`)
     .on(
       'postgres_changes',
       {
