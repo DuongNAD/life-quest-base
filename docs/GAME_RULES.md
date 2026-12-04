@@ -192,3 +192,20 @@ Each battle is turn-based. The player chooses Attack, Skill, or Run. Attack deal
 - Completing a quest that is not active
 - A quest with a blank title, an impossible due date, a parent that is not an open main quest, or a nested main quest
 - Completing a quest that is not active, repeating a completion, or completing a main quest while a required sub quest is open
+## Parties
+
+A party is a small accountability group (default 5 members, up to 30) focused on one quest category or all categories. Party counts do not change personal experience, levels, attributes, or gold.
+
+| Rule | Value |
+| --- | ---: |
+| Default party size | 5 members (2–30 allowed) |
+| Parties per player | 3 |
+| Party name length | 1–40 characters |
+| Party nickname length | 1–24 characters |
+| Invite code | 8 characters, expires in 7 days, 10 uses |
+| Daily quest cap counted per member | 10 per day |
+| Weekly goal range | 1–500 quests |
+| Weekly goal cap per member | `ceil(weekly_goal / 3)` |
+| Server clock skew limit | 600 seconds (10 minutes) |
+
+Weekly ranking runs Monday–Sunday (Asia/Ho_Chi_Minh) and orders members by active days first, then completed quests. Hidden fields return null; hiding weekly progress or rank removes the member from the weekly ranking.

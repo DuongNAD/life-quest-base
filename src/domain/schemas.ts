@@ -7,10 +7,16 @@ import type {
   Equipment,
   InventoryEntry,
   Item,
+  Party,
+  PartyBoardRow,
+  PartyInvite,
+  PartyMember,
+  PartyOverview,
   Player,
   Quest,
   QuestCompletion,
   QuestOccurrence,
+  ShareSettings,
   Skill,
   UnlockedAchievement,
 } from '@/domain/types';
@@ -20,6 +26,7 @@ import {
   CHARACTER_CLASS_IDS,
   EQUIPMENT_SLOTS,
   ITEM_RARITIES,
+  PARTY_ROLES,
   QUEST_CATEGORIES,
   QUEST_DIFFICULTIES,
   QUEST_RECURRENCES,
@@ -31,7 +38,6 @@ import {
   STORED_CLASS_IDS,
 } from '@/domain/types';
 import { isCalendarDate } from '@/domain/services/recurrence';
-
 /** PostgREST returns offsets like +00:00; app writers use ...Z. Accept both, normalize to Z. */
 const isoTimestamp = z
   .iso.datetime({ offset: true })
@@ -302,4 +308,88 @@ export function parseAchievement(value: unknown): Achievement {
 
 export function parseUnlockedAchievement(value: unknown): UnlockedAchievement {
   return unlockedAchievementSchema.parse(value);
+}
+export const partySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(40),
+  ownerId: z.string().min(1),
+  goalCategory: z.enum(QUEST_CATEGORIES).nullable(),
+  maxMembers: z.number().int().min(2).max(30),
+  weeklyGoal: z.number().int().min(1).max(500).nullable(),
+  createdAt: isoTimestamp,
+});
+
+export const partyMemberSchema = z.object({
+  partyId: z.string().min(1),
+  userId: z.string().min(1),
+  nickname: z.string().min(1).max(24),
+  role: z.enum(PARTY_ROLES),
+  invitedBy: z.string().min(1).nullable(),
+  joinedAt: isoTimestamp,
+});
+
+export const partyBoardRowSchema = z.object({
+  userId: z.string().min(1),
+  nickname: z.string().min(1).max(24),
+  isMe: z.boolean(),
+  classId: z.enum(STORED_CLASS_IDS).nullable(),
+  level: z.number().int().positive().nullable(),
+  todayDone: z.number().int().nonnegative().nullable(),
+  weekActiveDays: z.number().int().nonnegative().nullable(),
+  weekDone: z.number().int().nonnegative().nullable(),
+  weekRank: z.number().int().positive().nullable(),
+});
+
+export const partyOverviewSchema = z.object({
+  name: z.string().min(1).max(40),
+  goalCategory: z.enum(QUEST_CATEGORIES).nullable(),
+  memberCount: z.number().int().nonnegative(),
+  maxMembers: z.number().int().min(2).max(30),
+  weeklyGoal: z.number().int().min(1).max(500).nullable(),
+  teamWeekDone: z.number().int().nonnegative(),
+  myInviteCount: z.number().int().nonnegative(),
+  isOwner: z.boolean(),
+});
+
+export const shareSettingsSchema = z.object({
+  userId: z.string().min(1),
+  shareToday: z.boolean(),
+  shareWeek: z.boolean(),
+  shareCharacter: z.boolean(),
+  showRank: z.boolean(),
+  updatedAt: isoTimestamp,
+});
+
+export const partyInviteSchema = z.object({
+  code: z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/),
+  partyId: z.string().min(1),
+  createdBy: z.string().min(1),
+  maxUses: z.number().int().min(1).max(50),
+  uses: z.number().int().nonnegative(),
+  expiresAt: isoTimestamp,
+  createdAt: isoTimestamp,
+});
+
+export function parseParty(value: unknown): Party {
+  return partySchema.parse(value);
+}
+
+export function parsePartyMember(value: unknown): PartyMember {
+  return partyMemberSchema.parse(value);
+}
+
+export function parsePartyBoardRow(value: unknown): PartyBoardRow {
+  return partyBoardRowSchema.parse(value);
+}
+
+export function parsePartyOverview(value: unknown): PartyOverview {
+  return partyOverviewSchema.parse(value);
+}
+
+export function parseShareSettings(value: unknown): ShareSettings {
+  return shareSettingsSchema.parse(value);
+}
+
+export function parsePartyInvite(value: unknown): PartyInvite {
+  return partyInviteSchema.parse(value);
 }

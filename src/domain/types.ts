@@ -338,3 +338,66 @@ export interface CampaignBattleRewards {
   lootItemId: string | null;
   goldLost: number;
 }
+export const PARTY_ROLES = ['owner', 'member'] as const;
+export type PartyRole = (typeof PARTY_ROLES)[number];
+
+export interface Party {
+  id: string;
+  name: string;
+  ownerId: string;
+  goalCategory: QuestCategory | null;
+  maxMembers: number;
+  weeklyGoal: number | null;
+  createdAt: string;
+}
+
+export interface PartyMember {
+  partyId: string;
+  userId: string;
+  nickname: string;
+  role: PartyRole;
+  invitedBy: string | null;
+  joinedAt: string;
+}
+
+export interface PartyBoardRow {
+  userId: string;
+  nickname: string;
+  isMe: boolean;
+  classId: StoredClassId | null;
+  level: number | null;
+  todayDone: number | null;
+  weekActiveDays: number | null;
+  weekDone: number | null;
+  weekRank: number | null;
+}
+
+export interface PartyOverview {
+  name: string;
+  goalCategory: QuestCategory | null;
+  memberCount: number;
+  maxMembers: number;
+  weeklyGoal: number | null;
+  teamWeekDone: number;
+  myInviteCount: number;
+  isOwner: boolean;
+}
+
+export interface ShareSettings {
+  userId: string;
+  shareToday: boolean;
+  shareWeek: boolean;
+  shareCharacter: boolean;
+  showRank: boolean;
+  updatedAt: string;
+}
+
+export interface PartyInvite {
+  code: string;
+  partyId: string;
+  createdBy: string;
+  maxUses: number;
+  uses: number;
+  expiresAt: string;
+  createdAt: string;
+}
