@@ -8,6 +8,7 @@ Tài liệu và mã nguồn cho Đề 03: tăng tương tác giữa người ch�
 | --- | --- |
 | `AI_FUS_De03_Y_tuong_To_doi.html` | Ý tưởng Tổ Đội (bản hiện hành): mã mời, bảng tiến độ, xếp hạng tuần, thử thách tuần và theo dịp, bộ sưu tập mùa, chuỗi ngày, ảnh khoảnh khắc, kinh doanh, truyền thông, chỉ số |
 | `AI_FUS_De03_Ke_hoach_To_doi.html` | Kế hoạch thực hiện: mốc, phạm vi, phân công, lịch, kịch bản demo, rủi ro |
+| `KE_HOACH_CODE.md` | Kế hoạch code từng bước: cài đặt máy, thứ tự file cần viết, điều kiện xong của mỗi bước |
 | `PHAN_TICH_REPO_LifeQuest.md` | Phân tích repo: kiến trúc, schema, điểm gắn tính năng |
 | `AI_FUS_De03_Bao_cao_de_bai.docx` | Báo cáo đề bài và tiêu chí chấm |
 | `AI_FUS_De03_Giai_phap_ky_thuat.docx` | Giải pháp kỹ thuật: migration, RLS, test |
