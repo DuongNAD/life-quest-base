@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import * as Linking from 'expo-linking';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, Share, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'react-native-qrcode-svg';
@@ -31,6 +32,15 @@ export function InviteSheet({
   const { t } = useTranslation();
   const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
 
+  // Web: https://<site>/party/join?code=XXXX, so any phone camera opens the join screen
+  // with the code filled in. Native: a lifequest:// deep link; the in-app scanner reads
+  // the code from either form via extractInviteCode.
+  const inviteLink = useMemo(
+    () =>
+      inviteCode ? Linking.createURL('/party/join', { queryParams: { code: inviteCode } }) : null,
+    [inviteCode],
+  );
+
   useEffect(() => {
     if (!visible) {
       setCopiedNotice(null);
@@ -60,6 +70,7 @@ export function InviteSheet({
     const message = t('party.inviteSheet.shareMessage', {
       name: partyName,
       code: inviteCode,
+      link: inviteLink ?? '',
     });
     try {
       await Share.share({ message });
@@ -94,7 +105,7 @@ export function InviteSheet({
               <View style={styles.qrBlock}>
                 <View style={styles.qrFrame}>
                   <QRCode
-                    value={inviteCode}
+                    value={inviteLink || inviteCode}
                     size={176}
                     backgroundColor={colors.ivory}
                     color={colors.background}

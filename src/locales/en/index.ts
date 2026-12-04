@@ -1486,7 +1486,7 @@ export const en = {
       copy: 'Copy code',
       copied: 'Invite code copied.',
       copiedFallback: 'Code: {{code}}',
-      shareMessage: 'Join my LifeQuest party "{{name}}" with code: {{code}}',
+      shareMessage: 'Join my LifeQuest party "{{name}}" with code: {{code}}\n{{link}}',
       invitedCount: 'Invited by you: {{count}}',
       close: 'Close',
     },

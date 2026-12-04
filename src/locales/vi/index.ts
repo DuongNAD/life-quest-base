@@ -1488,7 +1488,7 @@ export const vi: Locale = {
       copy: 'Sao chép mã',
       copied: 'Đã sao chép mã mời.',
       copiedFallback: 'Mã mời: {{code}}',
-      shareMessage: 'Vào tổ đội "{{name}}" cùng mình trên LifeQuest bằng mã: {{code}}',
+      shareMessage: 'Vào tổ đội "{{name}}" cùng mình trên LifeQuest bằng mã: {{code}}\n{{link}}',
       invitedCount: 'Số người bạn đã mời: {{count}}',
       close: 'Đóng',
     },

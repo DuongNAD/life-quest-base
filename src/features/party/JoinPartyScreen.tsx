@@ -3,8 +3,8 @@ import {
   useCameraPermissions,
   type BarcodeScanningResult,
 } from 'expo-camera';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -26,14 +26,24 @@ export function JoinPartyScreen() {
   const router = useRouter();
   const character = usePlayerStore((state) => state.character);
   const [permission, requestPermission] = useCameraPermissions();
+  // Invite links and QR codes open /party/join?code=XXXX: fill the code in for the player.
+  const params = useLocalSearchParams<{ code?: string | string[] }>();
+  const rawLinkedCode = Array.isArray(params.code) ? params.code[0] : params.code;
+  const linkedCode = rawLinkedCode ? extractInviteCode(rawLinkedCode) : '';
 
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(linkedCode);
   const [nickname, setNickname] = useState(character?.name ?? '');
   const [scanning, setScanning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const canScanQr = Platform.OS !== 'web';
+
+  useEffect(() => {
+    if (linkedCode.length > 0) {
+      setCode(linkedCode);
+    }
+  }, [linkedCode]);
 
   const handleToggleScan = async () => {
     setError(null);
@@ -140,7 +150,12 @@ export function JoinPartyScreen() {
             label={t('onboarding.back')}
             disabled={submitting}
             onPress={() => {
-              router.back();
+              // Opened straight from an invite link there is no screen to go back to.
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/party');
+              }
             }}
           />
         </View>
