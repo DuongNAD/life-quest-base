@@ -16,8 +16,10 @@ Tài liệu và mã nguồn cho Đề 03: tăng tương tác giữa người ch�
 
 ## Mã nguồn
 
-- `supabase/migrations/20261203000000_de03_party.sql`: tổ đội, thành viên, mã mời, công tắc chia sẻ, nhật ký tiến độ, xếp hạng tuần, thử thách tuần; RLS trên mọi bảng, RPC `SECURITY DEFINER`, thu hồi quyền mặc định.
-- `supabase/tests/de03_party_rls_test.sql`: test RLS (người ngoài bị chặn, giới hạn thành viên, mã mời hết hạn...).
+- `supabase/migrations/20261203000000_de03_party.sql`: tổ đội, thành viên, mã mời, công tắc chia sẻ, nhật ký tiến độ qua trigger trên `quest_completions`, xếp hạng tuần theo số ngày hoạt động, thử thách tuần (trần 1/3 mục tiêu); RLS trên mọi bảng, RPC `SECURITY DEFINER`, thu hồi quyền mặc định.
+- `supabase/migrations/20261204000000_de03_party_plus.sql`: mở rộng Điểm cộng + Bước 6 — thử thách theo dịp (`occasion_challenges`), huy hiệu tuần xác thực phía máy chủ (`party_weekly_badges`), 12 vật phẩm mùa Giáng sinh (`seasonal_items`, `user_seasonal_items` chỉ trigger ghi), chuỗi ngày + lượt khôi phục (1–3/mùa) + bạn bảo lãnh chuỗi (`party_streaks`), ảnh khoảnh khắc + Storage bucket `party-moments` có RLS cách ly theo tổ đội (`party_moments`), Cổ vũ & Nhắc nhẹ (`party_reactions`), Realtime ping khi đổi cài đặt chia sẻ.
+- `supabase/functions/party-weekly-summary/index.ts`: Edge Function tùy chọn tổng kết tuần từ số liệu ẩn danh, kiểm duyệt độ dài/link/số liệu và có fallback bản mẫu.
+- `supabase/tests/de03_party_rls_test.sql`: 15 nhóm test RLS + Trigger + Storage isolation (chặn người ngoài, chặn giả vật phẩm/huy hiệu, chặn đọc ảnh Storage ngoài tổ đội...).
 - `supabase/tests/run-pglite.mjs`: chạy test trên PGlite, không cần Docker.
 
 ```bash
@@ -25,13 +27,10 @@ npm i -D @electric-sql/pglite
 node supabase/tests/run-pglite.mjs
 ```
 
-`supabase/tests/00_supabase_shim.sql` chỉ giả lập `auth` cho Postgres thường. **Không chạy file này trên project Supabase thật.**
+`supabase/tests/00_supabase_shim.sql` chỉ giả lập `auth` và `storage` cho Postgres thường. **Không chạy file này trên project Supabase thật.**
 
-## Việc còn lại
+## Trạng thái hoàn thiện
 
-Migration là bản viết trước khi phân tích repo, cần chỉnh theo kế hoạch:
-
-- Đọc tiến độ qua trigger `AFTER INSERT` trên `quest_completions`.
-- Xếp hạng theo số ngày hoạt động; mục tiêu tổ đội theo `category` của quest.
-- Thêm bảng vật phẩm mùa, bộ sưu tập, chuỗi và lượt khôi phục, thử thách theo dịp; bucket Storage cho ảnh khoảnh khắc.
-- Chưa có code phía app (repository, store, màn hình, i18n); cập nhật `PRODUCT_SPEC.md` và `GAME_RULES.md` khi thêm.
+- **MVP (Bước 1–4):** Hoàn tất toàn bộ backend, lớp dữ liệu (Zod + Zustand + commands + Realtime), giao diện (`PartyScreen`, `CreatePartyScreen`, `JoinPartyScreen`, `InviteSheet`, `PartyCard` trên Home, mục Tổ đội trên Sidebar), i18n en/vi, `PRODUCT_SPEC.md` và `GAME_RULES.md`.
+- **Điểm cộng (Bước 5):** Hoàn tất Công tắc chia sẻ (`PrivacySheet` gồm hôm nay, tuần, nhân vật, chuỗi, hạng, nhắc nhẹ), đếm số người đã mời, Thử thách theo dịp (`Mùa thi`, `Khai giảng`, `Năm mới`) + huy hiệu tuần/dịp hiện trên Party & Progress, Bộ sưu tập mùa Giáng sinh 12 vật phẩm (`CollectionScreen`) + chuỗi ngày & khôi phục chuỗi, Ảnh khoảnh khắc (`expo-image-picker` + nén ảnh + Storage RLS, chụp ngay trong `RewardNotice` hoặc bảng Tổ đội).
+- **Mở rộng (Bước 6):** Hoàn tất Cổ vũ (3 biểu tượng) & Nhắc nhẹ (1 lần/ngày, tắt được), Bạn bảo lãnh chuỗi, Xác nhận rời tổ đội & chuyển chủ, Tổng kết tuần ẩn danh có guardrail Zod + fallback bản mẫu, và `THIRD_PARTY.md`.
