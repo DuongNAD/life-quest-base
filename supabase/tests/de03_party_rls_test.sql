@@ -445,4 +445,337 @@ do $$ begin
 end $$;
 
 reset role;
+
+-- ===== 12. Điểm cộng: Thử thách theo dịp + Bộ sưu tập mùa + Đồng lòng + Huy hiệu tuần =====
+-- Tạo thêm tài khoản E (dữ liệu sẵn cho 3 thành viên đạt mục tiêu tuần), C vẫn là người ngoài
+insert into auth.users (id) values ('eeeeeeee-0000-4000-8000-000000000005') on conflict do nothing;
+insert into public.players (id, display_name, onboarding_completed) values
+  ('dddddddd-0000-4000-8000-000000000004', 'Dung', true),
+  ('eeeeeeee-0000-4000-8000-000000000005', 'Vy', true)
+on conflict do nothing;
+insert into public.characters (
+  player_id, name, class_id, avatar_id, level, experience, unspent_stat_points,
+  strength, vitality, intelligence, agility, wisdom
+) values
+  ('dddddddd-0000-4000-8000-000000000004', 'Dung', 'ranger', 'raven', 4, 20, 0, 5, 5, 5, 8, 8),
+  ('eeeeeeee-0000-4000-8000-000000000005', 'Vy', 'assassin', 'stag', 2, 10, 0, 8, 5, 5, 8, 5)
+on conflict do nothing;
+
+insert into public.quests (
+  id, player_id, title, description, category, difficulty, status,
+  experience_reward, gold_reward, quest_type, recurrence, source
+) values
+  ('44444444-0000-4000-8000-000000000001', 'dddddddd-0000-4000-8000-000000000004',
+   'D Study 1', '', 'learning', 'normal', 'active', 60, 25, 'daily', 'daily', 'custom'),
+  ('44444444-0000-4000-8000-000000000002', 'dddddddd-0000-4000-8000-000000000004',
+   'D Study 2', '', 'learning', 'normal', 'active', 60, 25, 'daily', 'daily', 'custom'),
+  ('44444444-0000-4000-8000-000000000003', 'dddddddd-0000-4000-8000-000000000004',
+   'D Study 3', '', 'learning', 'normal', 'active', 60, 25, 'daily', 'daily', 'custom'),
+  ('55555555-0000-4000-8000-000000000001', 'eeeeeeee-0000-4000-8000-000000000005',
+   'E Study 1', '', 'learning', 'normal', 'active', 60, 25, 'daily', 'daily', 'custom'),
+  ('55555555-0000-4000-8000-000000000002', 'eeeeeeee-0000-4000-8000-000000000005',
+   'E Study 2', '', 'learning', 'normal', 'active', 60, 25, 'daily', 'daily', 'custom'),
+  ('11111111-0000-4000-8000-000000000050', 'aaaaaaaa-0000-4000-8000-000000000001',
+   'A Study Plus', '', 'learning', 'normal', 'active', 60, 25, 'daily', 'daily', 'custom')
+on conflict do nothing;
+
+-- D tạo tổ đội với thử thách dịp "Mùa thi" (mục tiêu 3 quest để kiểm trao huy hiệu nhanh với 3 thành viên)
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'dddddddd-0000-4000-8000-000000000004', false);
+select set_config('test.party2', public.create_party('IELTS Exam', 'Dung', 'learning', 3, 'exam_season')::text, false);
+select set_config('test.code2', public.create_invite(current_setting('test.party2')::uuid), false);
+
+do $$
+declare o record;
+begin
+  assert (select count(*) from public.occasion_challenges where id = 'exam_season') = 1,
+    'Phải có danh mục thử thách dịp exam_season';
+  assert (select count(*) from public.seasonal_items where season_key = '2026-12') = 12,
+    'Phải có đúng 12 vật phẩm mùa Giáng sinh 2026-12';
+  select * into o from public.get_party_overview(current_setting('test.party2')::uuid);
+  assert o.occasion_id = 'exam_season' and o.weekly_goal = 3 and o.weekly_badge_key is null,
+    'Overview dịp sai: ' || o::text;
+end $$;
+
+-- E và A tham gia party2
+select set_config('request.jwt.claim.sub', 'eeeeeeee-0000-4000-8000-000000000005', false);
+select public.join_party(current_setting('test.code2'), 'Vy');
+
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-4000-8000-000000000001', false);
+select public.join_party(current_setting('test.code2'), 'Linh');
+
+-- D xong 1 quest -> nhận vật phẩm ngày (daily), chưa Đồng lòng vì E và A chưa xong
+select set_config('request.jwt.claim.sub', 'dddddddd-0000-4000-8000-000000000004', false);
+insert into public.quest_completions (
+  player_id, quest_id, experience_awarded, gold_awarded,
+  completed_at, quest_type, category, period_key
+) values (
+  'dddddddd-0000-4000-8000-000000000004', '44444444-0000-4000-8000-000000000001',
+  60, 25, now(), 'daily', 'learning', 'day:plus-1'
+);
+
+do $$ begin
+  assert (select count(*) from public.get_my_seasonal_collection('2026-12')
+          where earned_at is not null and drop_source = 'daily') = 1,
+    'D phải nhận 1 vật phẩm daily';
+  assert (select count(*) from public.get_my_seasonal_collection('2026-12')
+          where earned_at is not null and drop_source = 'unity') = 0,
+    'Chưa đủ cả đội có mặt thì chưa rơi vật phẩm Đồng lòng';
+end $$;
+
+-- E xong 1 quest -> nhận vật phẩm ngày; A xong 1 quest -> cả 3 cùng có mặt (Đồng lòng!)
+-- Đồng thời tổng đội đạt 1+1+1 = 3/3 (mỗi người tối đa ceil(3/3)=1) -> nhận huy hiệu dịp exam_season + vật phẩm tuần!
+select set_config('request.jwt.claim.sub', 'eeeeeeee-0000-4000-8000-000000000005', false);
+insert into public.quest_completions (
+  player_id, quest_id, experience_awarded, gold_awarded,
+  completed_at, quest_type, category, period_key
+) values (
+  'eeeeeeee-0000-4000-8000-000000000005', '55555555-0000-4000-8000-000000000001',
+  60, 25, now(), 'daily', 'learning', 'day:plus-1'
+);
+
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-4000-8000-000000000001', false);
+insert into public.quest_completions (
+  player_id, quest_id, experience_awarded, gold_awarded,
+  completed_at, quest_type, category, period_key
+) values (
+  'aaaaaaaa-0000-4000-8000-000000000001', '11111111-0000-4000-8000-000000000050',
+  60, 25, now(), 'daily', 'learning', 'day:plus-2'
+);
+
+do $$
+declare o record;
+begin
+  select * into o from public.get_party_overview(current_setting('test.party2')::uuid);
+  assert o.unity_today = true, 'Cả 3 người đều có mặt -> unity_today phải là true';
+  assert o.weekly_badge_key = 'exam_season', 'Đạt mục tiêu dịp phải trao huy hiệu exam_season: ' || o::text;
+  assert (select count(*) from public.get_party_badges(current_setting('test.party2')::uuid)
+          where badge_key = 'exam_season') = 1, 'get_party_badges phải có huy hiệu exam_season';
+  assert (select count(*) from public.get_my_seasonal_collection('2026-12')
+          where earned_at is not null and drop_source = 'unity') = 1,
+    'A phải nhận vật phẩm Đồng lòng';
+  assert (select count(*) from public.get_my_seasonal_collection('2026-12')
+          where earned_at is not null and drop_source = 'weekly') = 1,
+    'A phải nhận vật phẩm Thử thách tuần';
+end $$;
+
+-- Kiểm tra chống giả mạo: client KHÔNG được tự insert user_seasonal_items hoặc party_weekly_badges
+select set_config('request.jwt.claim.sub', 'dddddddd-0000-4000-8000-000000000004', false);
+do $$ begin
+  begin
+    insert into public.user_seasonal_items (user_id, item_id, party_id, earned_day)
+    values ('dddddddd-0000-4000-8000-000000000004', 'xmas_star', current_setting('test.party2')::uuid, current_date);
+    raise exception 'FAIL: client tự insert được vật phẩm mùa';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.party_weekly_badges (party_id, week_start, badge_key, goal_target)
+    values (current_setting('test.party2')::uuid, current_date - 7, 'exam_season', 10);
+    raise exception 'FAIL: client tự insert được huy hiệu tuần';
+  exception when insufficient_privilege then null;
+  end;
+  assert not has_function_privilege('authenticated', 'public._award_seasonal_item(uuid, uuid, date, text)', 'EXECUTE'),
+    'authenticated không được gọi _award_seasonal_item';
+end $$;
+
+-- ===== 13. Điểm cộng: Chuỗi ngày, lượt khôi phục, bạn bảo lãnh, share_streak =====
+reset role;
+-- Giả lập D có chuỗi 6 ngày tới hôm qua -> làm thêm 1 quest hôm nay sẽ lên chuỗi 7 và được cộng +1 lượt khôi phục (1 -> 2)
+update public.party_streaks
+set current_streak = 6, best_streak = 6, last_active_day = public.lq_today() - 1,
+    recoveries_left = 1, milestones_awarded = 0
+where party_id = current_setting('test.party2')::uuid
+  and user_id = 'dddddddd-0000-4000-8000-000000000004';
+
+-- Giả lập E lỡ hôm qua (last_active_day = today - 2), còn 1 lượt khôi phục
+update public.party_streaks
+set current_streak = 5, best_streak = 5, last_active_day = public.lq_today() - 2,
+    recoveries_left = 1, milestones_awarded = 0
+where party_id = current_setting('test.party2')::uuid
+  and user_id = 'eeeeeeee-0000-4000-8000-000000000005';
+
+-- Giả lập A lỡ hôm qua, hết lượt khôi phục (recoveries_left = 0) để D bảo lãnh
+update public.party_streaks
+set current_streak = 4, best_streak = 4, last_active_day = public.lq_today() - 2,
+    recoveries_left = 0, milestones_awarded = 0, vouched_season = null
+where party_id = current_setting('test.party2')::uuid
+  and user_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+
+-- D hoàn thành quest thứ 2 hôm nay -> lên chuỗi 7 -> recoveries_left tăng 1 -> 2!
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'dddddddd-0000-4000-8000-000000000004', false);
+insert into public.quest_completions (
+  player_id, quest_id, experience_awarded, gold_awarded,
+  completed_at, quest_type, category, period_key
+) values (
+  'dddddddd-0000-4000-8000-000000000004', '44444444-0000-4000-8000-000000000002',
+  60, 25, now(), 'daily', 'learning', 'day:plus-streak7'
+);
+
+do $$
+declare st record; a_row record;
+begin
+  select * into st from public.get_my_streak_status(current_setting('test.party2')::uuid);
+  assert st.current_streak = 7 and st.recoveries_left = 2,
+    'Đạt chuỗi 7 phải có recoveries_left=2: ' || st::text;
+  select * into a_row from public.get_party_board(current_setting('test.party2')::uuid)
+  where user_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+  assert a_row.can_be_vouched = true, 'A hết lượt hồi phục và lỡ hôm qua -> can_be_vouched phải là true';
+
+  -- D có 2 quest hôm nay -> bảo lãnh chuỗi cho A thành công
+  assert public.vouch_teammate_streak(current_setting('test.party2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000001') = 4,
+    'Bảo lãnh chuỗi cho A phải giữ nguyên chuỗi 4';
+
+  -- Bảo lãnh lần 2 trong cùng mùa -> phải báo lỗi
+  begin
+    perform public.vouch_teammate_streak(current_setting('test.party2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000001');
+    raise exception 'FAIL: bảo lãnh được 2 lần trong cùng mùa';
+  exception when others then
+    assert sqlerrm = 'vouch_unavailable', 'sai lỗi: ' || sqlerrm;
+  end;
+end $$;
+
+-- E tự dùng 1 lượt khôi phục chuỗi
+select set_config('request.jwt.claim.sub', 'eeeeeeee-0000-4000-8000-000000000005', false);
+do $$
+declare st record;
+begin
+  assert public.recover_my_streak(current_setting('test.party2')::uuid) = 5,
+    'E khôi phục chuỗi phải giữ chuỗi 5';
+  select * into st from public.get_my_streak_status(current_setting('test.party2')::uuid);
+  assert st.current_streak = 5 and st.recoveries_left = 0 and st.can_recover = false,
+    'Sau khôi phục E phải còn 0 lượt: ' || st::text;
+end $$;
+
+-- E tắt share_streak -> phải tạo party_pings mới & D nhìn thấy streak_days của E là NULL
+do $$
+declare pings_before int; pings_after int;
+begin
+  select count(*) into pings_before from public.party_pings where party_id = current_setting('test.party2')::uuid;
+  update public.share_settings set share_streak = false where user_id = 'eeeeeeee-0000-4000-8000-000000000005';
+  select count(*) into pings_after from public.party_pings where party_id = current_setting('test.party2')::uuid;
+  assert pings_after > pings_before, 'Đổi share_settings phải phát party_pings để Realtime cập nhật';
+end $$;
+
+select set_config('request.jwt.claim.sub', 'dddddddd-0000-4000-8000-000000000004', false);
+do $$
+declare e_row record;
+begin
+  select * into e_row from public.get_party_board(current_setting('test.party2')::uuid)
+  where user_id = 'eeeeeeee-0000-4000-8000-000000000005';
+  assert e_row.streak_days is null, 'E đã tắt share_streak nhưng D vẫn thấy: ' || e_row::text;
+end $$;
+
+-- ===== 14. Điểm cộng: Ảnh khoảnh khắc & Storage RLS chặn người ngoài =====
+select set_config('request.jwt.claim.sub', 'dddddddd-0000-4000-8000-000000000004', false);
+do $$
+declare v_path text;
+begin
+  v_path := current_setting('test.party2') || '/dddddddd-0000-4000-8000-000000000004/2026-12-04.jpg';
+  -- D upload vào đúng thư mục party/user của mình trong storage.objects
+  insert into storage.objects (bucket_id, name, owner)
+  values ('party-moments', v_path, 'dddddddd-0000-4000-8000-000000000004');
+  perform public.record_party_moment(current_setting('test.party2')::uuid, v_path);
+
+  -- Thử giả đường dẫn người khác -> bị chặn
+  begin
+    perform public.record_party_moment(
+      current_setting('test.party2')::uuid,
+      current_setting('test.party2') || '/eeeeeeee-0000-4000-8000-000000000005/spoof.jpg'
+    );
+    raise exception 'FAIL: ghi đường dẫn ảnh của người khác được';
+  exception when others then
+    assert sqlerrm = 'invalid_moment_path', 'sai lỗi: ' || sqlerrm;
+  end;
+end $$;
+
+-- E (thành viên) đọc được ảnh của D qua Storage & get_party_board, nhưng KHÔNG upload vào thư mục của D được
+select set_config('request.jwt.claim.sub', 'eeeeeeee-0000-4000-8000-000000000005', false);
+do $$
+declare d_row record;
+begin
+  assert (select count(*) from storage.objects where bucket_id = 'party-moments') = 1,
+    'Thành viên E phải đọc được ảnh khoảnh khắc của D trong bucket';
+  select * into d_row from public.get_party_board(current_setting('test.party2')::uuid)
+  where user_id = 'dddddddd-0000-4000-8000-000000000004';
+  assert d_row.today_moment_path is not null, 'E phải thấy today_moment_path của D trên board';
+
+  begin
+    insert into storage.objects (bucket_id, name, owner)
+    values (
+      'party-moments',
+      current_setting('test.party2') || '/dddddddd-0000-4000-8000-000000000004/hijack.jpg',
+      'eeeeeeee-0000-4000-8000-000000000005'
+    );
+    raise exception 'FAIL: E ghi đè vào thư mục ảnh của D được';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- C (người ngoài) KHÔNG đọc được ảnh trong Storage hay party_moments
+select set_config('request.jwt.claim.sub', 'cccccccc-0000-4000-8000-000000000003', false);
+do $$ begin
+  assert (select count(*) from storage.objects where bucket_id = 'party-moments') = 0,
+    'LỖI BẢO MẬT: người ngoài C đọc được ảnh trong Storage';
+  assert (select count(*) from public.party_moments) = 0,
+    'LỖI BẢO MẬT: người ngoài C đọc được bảng party_moments';
+end $$;
+
+-- ===== 15. Bước 6: Cổ vũ (3 biểu tượng) & Nhắc nhẹ (1 lần/ngày, tắt được) =====
+-- Thêm thành viên B vào party2 (chưa làm quest hôm nay ở party2 -> có thể nhận Nhắc nhẹ!)
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-4000-8000-000000000002', false);
+select public.join_party(current_setting('test.code2'), 'Minh');
+
+-- D cổ vũ E (fire) và nhắc nhẹ B
+select set_config('request.jwt.claim.sub', 'dddddddd-0000-4000-8000-000000000004', false);
+do $$
+declare e_row record; b_row record;
+begin
+  perform public.send_party_cheer(current_setting('test.party2')::uuid, 'eeeeeeee-0000-4000-8000-000000000005', 'fire');
+  select * into e_row from public.get_party_board(current_setting('test.party2')::uuid)
+  where user_id = 'eeeeeeee-0000-4000-8000-000000000005';
+  assert e_row.today_cheer_count = 1, 'E phải có 1 lượt cổ vũ hôm nay';
+
+  -- Nhắc nhẹ E (đã làm quest hôm nay) -> bị chặn
+  begin
+    perform public.send_party_nudge(current_setting('test.party2')::uuid, 'eeeeeeee-0000-4000-8000-000000000005');
+    raise exception 'FAIL: nhắc được người đã có mặt hôm nay';
+  exception when others then
+    assert sqlerrm = 'already_checked_in', 'sai lỗi: ' || sqlerrm;
+  end;
+
+  -- Nhắc nhẹ B (chưa có mặt hôm nay) -> thành công 1 lần, lần 2 bị chặn
+  perform public.send_party_nudge(current_setting('test.party2')::uuid, 'bbbbbbbb-0000-4000-8000-000000000002');
+  select * into b_row from public.get_party_board(current_setting('test.party2')::uuid)
+  where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+  assert b_row.nudged_by_me_today = true, 'Board phải đánh dấu D đã nhắc B hôm nay';
+
+  begin
+    perform public.send_party_nudge(current_setting('test.party2')::uuid, 'bbbbbbbb-0000-4000-8000-000000000002');
+    raise exception 'FAIL: nhắc cùng 1 người 2 lần/ngày được';
+  exception when others then
+    assert sqlerrm = 'nudge_limit_reached', 'sai lỗi: ' || sqlerrm;
+  end;
+end $$;
+
+-- B tắt allow_nudges -> E nhắc B phải bị từ chối
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-4000-8000-000000000002', false);
+update public.share_settings set allow_nudges = false where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+do $$ begin
+  assert (select count(*) from public.get_party_signals(current_setting('test.party2')::uuid)
+          where kind = 'nudge' and is_for_me) = 1,
+    'B phải thấy tín hiệu nhắc nhẹ dành cho mình';
+end $$;
+
+select set_config('request.jwt.claim.sub', 'eeeeeeee-0000-4000-8000-000000000005', false);
+do $$ begin
+  begin
+    perform public.send_party_nudge(current_setting('test.party2')::uuid, 'bbbbbbbb-0000-4000-8000-000000000002');
+    raise exception 'FAIL: nhắc được người đã tắt allow_nudges';
+  exception when others then
+    assert sqlerrm = 'nudges_disabled', 'sai lỗi: ' || sqlerrm;
+  end;
+end $$;
+
+reset role;
 select 'ALL TESTS PASSED' as result;
