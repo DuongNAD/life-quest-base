@@ -11,6 +11,10 @@ export function PartyCard() {
   const { t } = useTranslation();
   const router = useRouter();
   const overview = usePartyStore((state) => state.overview);
+  const streakStatus = usePartyStore((state) => state.streakStatus);
+  const collection = usePartyStore((state) => state.collection);
+
+  const unlockedCount = collection.filter((item) => item.earnedAt !== null).length;
 
   if (overview) {
     const goalLabel = overview.goalCategory
@@ -28,7 +32,17 @@ export function PartyCard() {
               {overview.name}
             </AppText>
           </View>
-          <Badge label={goalLabel} color={colors.goldBright} />
+          <View style={styles.badges}>
+            <Badge label={goalLabel} color={colors.goldBright} />
+            {streakStatus && streakStatus.currentStreak > 0 ? (
+              <Badge
+                label={t('party.streak.badge', {
+                  days: formatNumber(streakStatus.currentStreak),
+                })}
+                color={colors.gold}
+              />
+            ) : null}
+          </View>
         </View>
 
         <AppText variant="caption" color={colors.parchmentDim}>
@@ -44,6 +58,20 @@ export function PartyCard() {
             label={t('party.homeCard.open')}
             onPress={() => {
               router.push('/party');
+            }}
+          />
+          <Button
+            tone="secondary"
+            label={
+              collection.length > 0
+                ? t('party.collectionButtonCount', {
+                    unlocked: formatNumber(unlockedCount),
+                    total: formatNumber(collection.length),
+                  })
+                : t('party.collectionButton')
+            }
+            onPress={() => {
+              router.push('/party/collection');
             }}
           />
         </View>
@@ -92,6 +120,11 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     flex: 1,
+    gap: spacing.xs,
+  },
+  badges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.xs,
   },
   actions: {

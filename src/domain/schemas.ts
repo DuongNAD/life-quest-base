@@ -7,15 +7,20 @@ import type {
   Equipment,
   InventoryEntry,
   Item,
+  OccasionChallenge,
   Party,
   PartyBoardRow,
   PartyInvite,
   PartyMember,
   PartyOverview,
+  PartySignal,
+  PartyStreakStatus,
+  PartyWeeklyBadge,
   Player,
   Quest,
   QuestCompletion,
   QuestOccurrence,
+  SeasonalCollectionItem,
   ShareSettings,
   Skill,
   UnlockedAchievement,
@@ -24,15 +29,19 @@ import {
   ACHIEVEMENT_CATEGORIES,
   AVATAR_IDS,
   CHARACTER_CLASS_IDS,
+  CHEER_EMOJIS,
   EQUIPMENT_SLOTS,
   ITEM_RARITIES,
   PARTY_ROLES,
+  PARTY_SIGNAL_KINDS,
   QUEST_CATEGORIES,
   QUEST_DIFFICULTIES,
   QUEST_RECURRENCES,
   QUEST_SOURCES,
   QUEST_STATUSES,
   QUEST_TYPES,
+  SEASONAL_DROP_SOURCES,
+  SEASONAL_ITEM_KINDS,
   SKILL_CATEGORIES,
   STAT_KEYS,
   STORED_CLASS_IDS,
@@ -314,6 +323,7 @@ export const partySchema = z.object({
   name: z.string().min(1).max(40),
   ownerId: z.string().min(1),
   goalCategory: z.enum(QUEST_CATEGORIES).nullable(),
+  occasionId: z.string().min(1).nullable().optional().default(null),
   maxMembers: z.number().int().min(2).max(30),
   weeklyGoal: z.number().int().min(1).max(500).nullable(),
   createdAt: isoTimestamp,
@@ -338,17 +348,27 @@ export const partyBoardRowSchema = z.object({
   weekActiveDays: z.number().int().nonnegative().nullable(),
   weekDone: z.number().int().nonnegative().nullable(),
   weekRank: z.number().int().positive().nullable(),
+  streakDays: z.number().int().nonnegative().nullable().optional().default(null),
+  canRecoverStreak: z.boolean().optional().default(false),
+  canBeVouched: z.boolean().optional().default(false),
+  todayMomentPath: z.string().min(1).nullable().optional().default(null),
+  todayCheerCount: z.number().int().nonnegative().optional().default(0),
+  allowNudges: z.boolean().optional().default(true),
+  nudgedByMeToday: z.boolean().optional().default(false),
 });
 
 export const partyOverviewSchema = z.object({
   name: z.string().min(1).max(40),
   goalCategory: z.enum(QUEST_CATEGORIES).nullable(),
+  occasionId: z.string().min(1).nullable().optional().default(null),
   memberCount: z.number().int().nonnegative(),
   maxMembers: z.number().int().min(2).max(30),
   weeklyGoal: z.number().int().min(1).max(500).nullable(),
   teamWeekDone: z.number().int().nonnegative(),
   myInviteCount: z.number().int().nonnegative(),
   isOwner: z.boolean(),
+  weeklyBadgeKey: z.string().min(1).nullable().optional().default(null),
+  unityToday: z.boolean().optional().default(false),
 });
 
 export const shareSettingsSchema = z.object({
@@ -357,6 +377,8 @@ export const shareSettingsSchema = z.object({
   shareWeek: z.boolean(),
   shareCharacter: z.boolean(),
   showRank: z.boolean(),
+  shareStreak: z.boolean().optional().default(true),
+  allowNudges: z.boolean().optional().default(true),
   updatedAt: isoTimestamp,
 });
 
@@ -367,6 +389,65 @@ export const partyInviteSchema = z.object({
   maxUses: z.number().int().min(1).max(50),
   uses: z.number().int().nonnegative(),
   expiresAt: isoTimestamp,
+  createdAt: isoTimestamp,
+});
+
+export const occasionChallengeSchema = z.object({
+  id: z.string().min(1),
+  titleKey: z.string().min(1),
+  descriptionKey: z.string().min(1),
+  badgeKey: z.string().min(1),
+  suggestedMonths: z.array(z.number().int().min(1).max(12)).min(1),
+  defaultCategory: z.enum(QUEST_CATEGORIES).nullable(),
+  targetQuests: z.number().int().min(1).max(500),
+  minActiveDays: z.number().int().min(1).max(7),
+  icon: z.string().min(1),
+  accentColor: z.string().min(1),
+});
+
+export const partyWeeklyBadgeSchema = z.object({
+  partyId: z.string().min(1),
+  partyName: z.string().min(1),
+  weekStart: z.string().min(1),
+  badgeKey: z.string().min(1),
+  occasionId: z.string().min(1).nullable(),
+  goalTarget: z.number().int().min(1).max(500),
+  earnedAt: isoTimestamp,
+});
+
+export const seasonalCollectionItemSchema = z.object({
+  itemId: z.string().min(1),
+  seasonKey: z.string().min(1),
+  sortOrder: z.number().int().positive(),
+  titleKey: z.string().min(1),
+  dropSource: z.enum(SEASONAL_DROP_SOURCES),
+  itemKind: z.enum(SEASONAL_ITEM_KINDS),
+  icon: z.string().min(1),
+  accentColor: z.string().min(1),
+  earnedDay: z.string().min(1).nullable(),
+  earnedAt: isoTimestamp.nullable(),
+});
+
+export const partyStreakStatusSchema = z.object({
+  partyId: z.string().min(1),
+  currentStreak: z.number().int().nonnegative(),
+  bestStreak: z.number().int().nonnegative(),
+  lastActiveDay: z.string().min(1).nullable(),
+  seasonKey: z.string().min(1),
+  recoveriesLeft: z.number().int().min(0).max(3),
+  maxRecoveries: z.number().int().min(1).max(3),
+  nextRecoveryInDays: z.number().int().min(1).max(7),
+  canRecover: z.boolean(),
+  vouchedThisSeason: z.boolean(),
+});
+
+export const partySignalSchema = z.object({
+  id: z.number().int().positive(),
+  kind: z.enum(PARTY_SIGNAL_KINDS),
+  emojiCode: z.enum(CHEER_EMOJIS).nullable(),
+  fromNickname: z.string().min(1).max(24),
+  toNickname: z.string().min(1).max(24),
+  isForMe: z.boolean(),
   createdAt: isoTimestamp,
 });
 
@@ -392,4 +473,24 @@ export function parseShareSettings(value: unknown): ShareSettings {
 
 export function parsePartyInvite(value: unknown): PartyInvite {
   return partyInviteSchema.parse(value);
+}
+
+export function parseOccasionChallenge(value: unknown): OccasionChallenge {
+  return occasionChallengeSchema.parse(value);
+}
+
+export function parsePartyWeeklyBadge(value: unknown): PartyWeeklyBadge {
+  return partyWeeklyBadgeSchema.parse(value);
+}
+
+export function parseSeasonalCollectionItem(value: unknown): SeasonalCollectionItem {
+  return seasonalCollectionItemSchema.parse(value);
+}
+
+export function parsePartyStreakStatus(value: unknown): PartyStreakStatus {
+  return partyStreakStatusSchema.parse(value);
+}
+
+export function parsePartySignal(value: unknown): PartySignal {
+  return partySignalSchema.parse(value);
 }

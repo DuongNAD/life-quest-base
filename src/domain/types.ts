@@ -341,11 +341,24 @@ export interface CampaignBattleRewards {
 export const PARTY_ROLES = ['owner', 'member'] as const;
 export type PartyRole = (typeof PARTY_ROLES)[number];
 
+export const CHEER_EMOJIS = ['clap', 'fire', 'star'] as const;
+export type CheerEmoji = (typeof CHEER_EMOJIS)[number];
+
+export const SEASONAL_DROP_SOURCES = ['daily', 'unity', 'weekly'] as const;
+export type SeasonalDropSource = (typeof SEASONAL_DROP_SOURCES)[number];
+
+export const SEASONAL_ITEM_KINDS = ['frame', 'badge', 'theme'] as const;
+export type SeasonalItemKind = (typeof SEASONAL_ITEM_KINDS)[number];
+
+export const PARTY_SIGNAL_KINDS = ['cheer', 'nudge', 'vouch'] as const;
+export type PartySignalKind = (typeof PARTY_SIGNAL_KINDS)[number];
+
 export interface Party {
   id: string;
   name: string;
   ownerId: string;
   goalCategory: QuestCategory | null;
+  occasionId: string | null;
   maxMembers: number;
   weeklyGoal: number | null;
   createdAt: string;
@@ -370,17 +383,27 @@ export interface PartyBoardRow {
   weekActiveDays: number | null;
   weekDone: number | null;
   weekRank: number | null;
+  streakDays: number | null;
+  canRecoverStreak: boolean;
+  canBeVouched: boolean;
+  todayMomentPath: string | null;
+  todayCheerCount: number;
+  allowNudges: boolean;
+  nudgedByMeToday: boolean;
 }
 
 export interface PartyOverview {
   name: string;
   goalCategory: QuestCategory | null;
+  occasionId: string | null;
   memberCount: number;
   maxMembers: number;
   weeklyGoal: number | null;
   teamWeekDone: number;
   myInviteCount: number;
   isOwner: boolean;
+  weeklyBadgeKey: string | null;
+  unityToday: boolean;
 }
 
 export interface ShareSettings {
@@ -389,6 +412,8 @@ export interface ShareSettings {
   shareWeek: boolean;
   shareCharacter: boolean;
   showRank: boolean;
+  shareStreak: boolean;
+  allowNudges: boolean;
   updatedAt: string;
 }
 
@@ -400,4 +425,69 @@ export interface PartyInvite {
   uses: number;
   expiresAt: string;
   createdAt: string;
+}
+
+export interface OccasionChallenge {
+  id: string;
+  titleKey: string;
+  descriptionKey: string;
+  badgeKey: string;
+  suggestedMonths: readonly number[];
+  defaultCategory: QuestCategory | null;
+  targetQuests: number;
+  minActiveDays: number;
+  icon: string;
+  accentColor: string;
+}
+
+export interface PartyWeeklyBadge {
+  partyId: string;
+  partyName: string;
+  weekStart: string;
+  badgeKey: string;
+  occasionId: string | null;
+  goalTarget: number;
+  earnedAt: string;
+}
+
+export interface SeasonalCollectionItem {
+  itemId: string;
+  seasonKey: string;
+  sortOrder: number;
+  titleKey: string;
+  dropSource: SeasonalDropSource;
+  itemKind: SeasonalItemKind;
+  icon: string;
+  accentColor: string;
+  earnedDay: string | null;
+  earnedAt: string | null;
+}
+
+export interface PartyStreakStatus {
+  partyId: string;
+  currentStreak: number;
+  bestStreak: number;
+  lastActiveDay: string | null;
+  seasonKey: string;
+  recoveriesLeft: number;
+  maxRecoveries: number;
+  nextRecoveryInDays: number;
+  canRecover: boolean;
+  vouchedThisSeason: boolean;
+}
+
+export interface PartySignal {
+  id: number;
+  kind: PartySignalKind;
+  emojiCode: CheerEmoji | null;
+  fromNickname: string;
+  toNickname: string;
+  isForMe: boolean;
+  createdAt: string;
+}
+
+export interface PartyWeeklySummary {
+  text: string;
+  source: 'ai' | 'template';
+  generatedAt: string;
 }

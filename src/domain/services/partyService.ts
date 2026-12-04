@@ -7,7 +7,13 @@ import {
   PARTY_WEEKLY_GOAL_MAX,
   PARTY_WEEKLY_GOAL_MIN,
 } from '@/domain/rules';
-import { QUEST_CATEGORIES, type QuestCategory } from '@/domain/types';
+import {
+  CHEER_EMOJIS,
+  QUEST_CATEGORIES,
+  type CheerEmoji,
+  type OccasionChallenge,
+  type QuestCategory,
+} from '@/domain/types';
 
 export const PARTY_ERROR_CODES = [
   'name_invalid',
@@ -15,6 +21,7 @@ export const PARTY_ERROR_CODES = [
   'code_invalid',
   'goal_invalid',
   'category_invalid',
+  'occasion_invalid',
   'too_many_parties',
   'not_a_member',
   'invite_invalid',
@@ -22,6 +29,16 @@ export const PARTY_ERROR_CODES = [
   'party_full',
   'only_owner',
   'not_authenticated',
+  'recovery_unavailable',
+  'vouch_unavailable',
+  'invalid_moment_path',
+  'invalid_emoji',
+  'cannot_self_interact',
+  'cheer_limit_reached',
+  'nudges_disabled',
+  'already_checked_in',
+  'nudge_limit_reached',
+  'moment_upload_failed',
   'unknown',
 ] as const;
 
@@ -38,6 +55,7 @@ export class PartyError extends Error {
 }
 
 const INVITE_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
+const INVITE_CODE_INLINE_PATTERN = /[A-HJ-NP-Z2-9]{8}/;
 
 export function normalizePartyName(raw: string): string {
   const trimmed = raw.trim();
@@ -55,8 +73,32 @@ export function normalizePartyNickname(raw: string): string {
   return trimmed;
 }
 
+/**
+ * Extracts an 8-character invite code from plain text or a deep link / QR payload
+ * such as `lifequest://party/join?code=ABCD2345`.
+ */
+export function extractInviteCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+
+  const queryMatch = /[?&]code=([A-Za-z0-9]+)/i.exec(trimmed);
+  if (queryMatch?.[1]) {
+    return queryMatch[1].trim().toUpperCase();
+  }
+
+  const upper = trimmed.toUpperCase();
+  if (INVITE_CODE_PATTERN.test(upper)) {
+    return upper;
+  }
+
+  const inline = INVITE_CODE_INLINE_PATTERN.exec(upper);
+  return inline?.[0] ?? upper;
+}
+
 export function normalizeInviteCode(raw: string): string {
-  const normalized = raw.trim().toUpperCase();
+  const normalized = extractInviteCode(raw);
   if (normalized.length !== PARTY_INVITE_CODE_LENGTH || !INVITE_CODE_PATTERN.test(normalized)) {
     throw new PartyError('code_invalid');
   }
@@ -83,7 +125,48 @@ export function validateWeeklyGoal(goal: number | null): number | null {
   return goal;
 }
 
+export function validateCheerEmoji(emoji: string): CheerEmoji {
+  if (!CHEER_EMOJIS.includes(emoji as CheerEmoji)) {
+    throw new PartyError('invalid_emoji');
+  }
+  return emoji as CheerEmoji;
+}
+
+export function isOccasionSuggestedForMonth(
+  occasion: OccasionChallenge,
+  month: number,
+): boolean {
+  return occasion.suggestedMonths.includes(month);
+}
+
+export function sortOccasionsByMonth(
+  occasions: readonly OccasionChallenge[],
+  month: number,
+): OccasionChallenge[] {
+  return [...occasions].sort((a, b) => {
+    const aMatch = isOccasionSuggestedForMonth(a, month) ? 0 : 1;
+    const bMatch = isOccasionSuggestedForMonth(b, month) ? 0 : 1;
+    if (aMatch !== bMatch) {
+      return aMatch - bMatch;
+    }
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export function buildMomentStoragePath(
+  partyId: string,
+  userId: string,
+  date: Date = new Date(),
+): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const stamp = date.getTime();
+  return `${partyId}/${userId}/${year}-${month}-${day}-${stamp}.jpg`;
+}
+
 const RPC_ERROR_TOKENS: readonly PartyErrorCode[] = [
+  'occasion_invalid',
   'too_many_parties',
   'not_a_member',
   'invite_invalid',
@@ -91,6 +174,15 @@ const RPC_ERROR_TOKENS: readonly PartyErrorCode[] = [
   'party_full',
   'only_owner',
   'not_authenticated',
+  'recovery_unavailable',
+  'vouch_unavailable',
+  'invalid_moment_path',
+  'invalid_emoji',
+  'cannot_self_interact',
+  'cheer_limit_reached',
+  'nudges_disabled',
+  'already_checked_in',
+  'nudge_limit_reached',
 ];
 
 export function mapPartyRpcError(message: string): PartyErrorCode {

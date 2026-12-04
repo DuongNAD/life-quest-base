@@ -16,7 +16,7 @@ import {
   ScreenHeader,
 } from '@/components/ui';
 import { TextField } from '@/components/ui/TextField';
-import { PartyError } from '@/domain/services/partyService';
+import { extractInviteCode, PartyError } from '@/domain/services/partyService';
 import { joinPartyByCode } from '@/game/commands/party';
 import { usePlayerStore } from '@/stores/playerStore';
 import { colors, radius, spacing } from '@/theme';
@@ -52,7 +52,7 @@ export function JoinPartyScreen() {
   };
 
   const handleBarcodeScanned = (result: BarcodeScanningResult) => {
-    const cleaned = result.data.trim().toUpperCase();
+    const cleaned = extractInviteCode(result.data);
     if (cleaned.length > 0) {
       setCode(cleaned);
       setScanning(false);

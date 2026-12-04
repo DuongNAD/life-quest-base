@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, Share, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'react-native-qrcode-svg';
@@ -28,6 +29,29 @@ export function InviteSheet({
   onClose,
 }: InviteSheetProps) {
   const { t } = useTranslation();
+  const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) {
+      setCopiedNotice(null);
+    }
+  }, [visible]);
+
+  const handleCopy = async () => {
+    if (!inviteCode) {
+      return;
+    }
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(inviteCode);
+        setCopiedNotice(t('party.inviteSheet.copied'));
+        return;
+      }
+      await Share.share({ message: inviteCode });
+    } catch {
+      setCopiedNotice(t('party.inviteSheet.copiedFallback', { code: inviteCode }));
+    }
+  };
 
   const handleShare = async () => {
     if (!inviteCode) {
@@ -40,9 +64,9 @@ export function InviteSheet({
     try {
       await Share.share({ message });
     } catch {
-      // Browsers without Web Share API can fall back to clipboard.
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        void navigator.clipboard.writeText(message).catch(() => undefined);
+        await navigator.clipboard.writeText(message).catch(() => undefined);
+        setCopiedNotice(t('party.inviteSheet.copied'));
       }
     }
   };
@@ -82,16 +106,30 @@ export function InviteSheet({
               </View>
             ) : null}
 
+            <InlineFeedback message={copiedNotice} tone="success" />
             <InlineFeedback message={error} tone="danger" />
 
             <View style={styles.actions}>
               {inviteCode ? (
-                <Button
-                  label={t('party.inviteSheet.share')}
-                  onPress={() => {
-                    void handleShare();
-                  }}
-                />
+                <View style={styles.sharePair}>
+                  <View style={styles.halfButton}>
+                    <Button
+                      label={t('party.inviteSheet.share')}
+                      onPress={() => {
+                        void handleShare();
+                      }}
+                    />
+                  </View>
+                  <View style={styles.halfButton}>
+                    <Button
+                      tone="secondary"
+                      label={t('party.inviteSheet.copy')}
+                      onPress={() => {
+                        void handleCopy();
+                      }}
+                    />
+                  </View>
+                </View>
               ) : null}
               <Button
                 tone={inviteCode ? 'secondary' : 'primary'}
@@ -102,6 +140,7 @@ export function InviteSheet({
                 }
                 disabled={generating}
                 onPress={() => {
+                  setCopiedNotice(null);
                   void onGenerate();
                 }}
               />
@@ -147,5 +186,12 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: spacing.sm,
+  },
+  sharePair: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  halfButton: {
+    flex: 1,
   },
 });
