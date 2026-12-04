@@ -6,21 +6,28 @@
 -- Nguyên tắc:
 --   1. KHÔNG cấp quyền đọc bảng save/quest gốc cho người khác.
 --      Bạn cùng tổ đội chỉ thấy số liệu rút gọn qua RPC get_party_board.
---   2. Client không ghi trực tiếp bảng nào của tính năng này:
---      mọi thao tác ghi đi qua RPC SECURITY DEFINER có kiểm tra auth.uid().
---   3. Mặc định từ chối (RLS bật, chỉ mở SELECT tối thiểu).
+--   2. Client không ghi trực tiếp bảng nào của tính năng này (trừ share_settings
+--      và 2 sự kiện app_open/board_viewed): mọi thao tác ghi đi qua RPC
+--      SECURITY DEFINER hoặc trigger trên public.quest_completions.
+--   3. Mặc định từ chối (RLS bật, thu hồi quyền mặc định, chỉ mở SELECT tối thiểu).
 --   4. Không đổi công thức EXP/gold gốc: điểm tổ đội là số đếm riêng.
 -- =====================================================================
 
 -- ---------- Bảng ----------------------------------------------------
 
 create table public.parties (
-  id          uuid primary key default gen_random_uuid(),
-  name        text not null check (char_length(btrim(name)) between 1 and 40),
-  owner_id    uuid not null references auth.users(id) on delete cascade,
-  max_members int  not null default 5 check (max_members between 2 and 30),
-  weekly_goal int  check (weekly_goal is null or weekly_goal between 1 and 500),
-  created_at  timestamptz not null default now()
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null check (char_length(btrim(name)) between 1 and 40),
+  owner_id      uuid not null references auth.users(id) on delete cascade,
+  goal_category text check (
+    goal_category is null or goal_category in (
+      'health', 'fitness', 'learning', 'work',
+      'mindfulness', 'social', 'creative', 'exploration', 'home'
+    )
+  ),
+  max_members   int  not null default 5 check (max_members between 2 and 30),
+  weekly_goal   int  check (weekly_goal is null or weekly_goal between 1 and 500),
+  created_at    timestamptz not null default now()
 );
 
 create table public.party_members (
@@ -48,22 +55,26 @@ create table public.party_invites (
 
 -- Người chơi tự chọn trường được chia sẻ (điểm cộng của đề)
 create table public.share_settings (
-  user_id     uuid primary key references auth.users(id) on delete cascade,
-  share_today boolean not null default true,   -- số quest xong hôm nay
-  share_week  boolean not null default true,   -- số quest xong / đúng hạn tuần này
-  show_rank   boolean not null default true,   -- có mặt trên bảng xếp hạng tuần
-  updated_at  timestamptz not null default now()
+  user_id         uuid primary key references auth.users(id) on delete cascade,
+  share_today     boolean not null default true,   -- số quest xong hôm nay
+  share_week      boolean not null default true,   -- số ngày hoạt động / quest tuần này
+  share_character boolean not null default true,   -- class và cấp nhân vật
+  show_rank       boolean not null default true,   -- có mặt trên bảng xếp hạng tuần
+  updated_at      timestamptz not null default now()
 );
 
--- Nhật ký hoàn thành rút gọn: không lưu tiêu đề, mô tả hay phần thưởng
+-- Nhật ký hoàn thành rút gọn theo tổ đội: chỉ trigger ghi, không lưu tiêu đề/mô tả/thưởng
 create table public.quest_progress_log (
+  party_id   uuid not null references public.parties(id) on delete cascade,
   user_id    uuid not null references auth.users(id) on delete cascade,
-  quest_ref  text not null check (char_length(quest_ref) between 1 and 100),
+  quest_id   uuid not null,
+  period_key text not null check (char_length(btrim(period_key)) between 1 and 64),
   day        date not null,
-  on_time    boolean not null,
   created_at timestamptz not null default now(),
-  primary key (user_id, quest_ref, day)
+  primary key (party_id, user_id, quest_id, period_key)
 );
+create index quest_progress_log_party_day_idx
+  on public.quest_progress_log (party_id, day, user_id);
 
 -- Tín hiệu "tổ đội X vừa có thay đổi" cho Realtime: không chứa user_id hay số liệu
 create table public.party_pings (
@@ -174,18 +185,82 @@ create policy app_events_insert_own on public.app_events
   for insert to authenticated
   with check (user_id = auth.uid() and name in ('app_open', 'board_viewed'));
 
+-- ---------- Trigger trên quest_completions ---------------------------
+
+create or replace function public.trg_quest_completion_to_party()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_day        date;
+  v_period_key text;
+  v_party      record;
+  v_day_count  int;
+  v_rows       int;
+begin
+  -- Chặn ghi lùi/ghi trước: lệch đồng hồ máy chủ > 10 phút thì bỏ qua, không chặn lưu quest gốc
+  if new.completed_at is null
+     or abs(extract(epoch from (now() - new.completed_at))) > 600 then
+    return new;
+  end if;
+
+  v_day := (new.completed_at at time zone 'Asia/Ho_Chi_Minh')::date;
+  v_period_key := coalesce(nullif(btrim(new.period_key), ''), 'once');
+
+  for v_party in
+    select p.id
+    from public.party_members m
+    join public.parties p on p.id = m.party_id
+    where m.user_id = new.player_id
+      and (p.goal_category is null or p.goal_category = new.category)
+  loop
+    -- Tối đa 10 lần/ngày cho mỗi thành viên trong một tổ đội
+    select count(*) into v_day_count
+    from public.quest_progress_log
+    where party_id = v_party.id
+      and user_id = new.player_id
+      and day = v_day;
+
+    if v_day_count >= 10 then
+      continue;
+    end if;
+
+    insert into public.quest_progress_log (party_id, user_id, quest_id, period_key, day)
+    values (v_party.id, new.player_id, new.quest_id, v_period_key, v_day)
+    on conflict do nothing;
+
+    get diagnostics v_rows = row_count;
+    if v_rows > 0 then
+      insert into public.party_pings (party_id) values (v_party.id);
+    end if;
+  end loop;
+
+  return new;
+end $$;
+
+drop trigger if exists quest_completion_to_party_trigger on public.quest_completions;
+create trigger quest_completion_to_party_trigger
+  after insert on public.quest_completions
+  for each row
+  execute function public.trg_quest_completion_to_party();
+
 -- ---------- RPC --------------------------------------------------------
 
-create or replace function public.create_party(p_name text, p_nickname text)
+create or replace function public.create_party(
+  p_name          text,
+  p_nickname      text,
+  p_goal_category text default null
+)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
-  v_uid uuid := public._require_uid();
-  v_id  uuid;
+  v_uid  uuid := public._require_uid();
+  v_id   uuid;
+  v_goal text := nullif(btrim(p_goal_category), '');
 begin
   if (select count(*) from party_members where user_id = v_uid) >= 3 then
     raise exception 'too_many_parties';
   end if;
-  insert into parties (name, owner_id) values (btrim(p_name), v_uid) returning id into v_id;
+  insert into parties (name, owner_id, goal_category)
+    values (btrim(p_name), v_uid, v_goal)
+    returning id into v_id;
   insert into party_members (party_id, user_id, nickname, role)
     values (v_id, v_uid, btrim(p_nickname), 'owner');
   insert into share_settings (user_id) values (v_uid) on conflict do nothing;
@@ -296,50 +371,20 @@ begin
   insert into party_pings (party_id) values (p_party);
 end $$;
 
--- Ghi một lần hoàn thành quest. Gọi từ lớp repository/command của app
--- ngay sau khi lưu save thành công (hoặc từ trigger, xem cuối file).
-create or replace function public.record_quest_completion(
-  p_quest_ref    text,
-  p_due_at       timestamptz,
-  p_completed_at timestamptz default now()
-) returns boolean language plpgsql security definer set search_path = public as $$
-declare
-  v_uid  uuid := public._require_uid();
-  v_rows int;
-begin
-  -- Chặn ghi lùi/ghi trước: chỉ nhận thời điểm lệch đồng hồ máy chủ <= 10 phút
-  if p_completed_at is null
-     or abs(extract(epoch from (now() - p_completed_at))) > 600 then
-    raise exception 'completed_at_out_of_range';
-  end if;
-  insert into quest_progress_log (user_id, quest_ref, day, on_time)
-  values (
-    v_uid,
-    p_quest_ref,
-    (p_completed_at at time zone 'Asia/Ho_Chi_Minh')::date,
-    p_due_at is not null and p_completed_at <= p_due_at
-  )
-  on conflict do nothing;                      -- mỗi quest tính 1 lần/ngày
-  get diagnostics v_rows = row_count;
-  if v_rows > 0 then
-    insert into party_pings (party_id)
-      select party_id from party_members where user_id = v_uid;
-  end if;
-  return v_rows > 0;
-end $$;
-
 -- Bảng tiến độ của tổ đội. Chỉ thành viên gọi được.
--- Trường bạn bè tắt chia sẻ trả về NULL; người tắt show_rank không có hạng.
--- Mỗi ngày tối đa 10 quest được tính, để tạo quest rác không leo hạng được.
+-- Xếp hạng theo số ngày hoạt động trong tuần, hòa thì theo số quest đã xong.
+-- Trường bạn bè tắt chia sẻ trả về NULL; tắt share_week hoặc show_rank thì không có hạng.
 create or replace function public.get_party_board(p_party uuid)
 returns table (
-  user_id      uuid,
-  nickname     text,
-  is_me        boolean,
-  today_done   int,
-  week_on_time int,
-  week_done    int,
-  week_rank    int
+  user_id          uuid,
+  nickname         text,
+  is_me            boolean,
+  class_id         text,
+  level            int,
+  today_done       int,
+  week_active_days int,
+  week_done        int,
+  week_rank        int
 ) language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 declare v_uid uuid := public._require_uid();
@@ -350,26 +395,31 @@ begin
   return query
   with daily as (
     select l.user_id, l.day,
-           least(count(*), 10)                               as done,
-           least(count(*) filter (where l.on_time), 10)      as on_time
+           least(count(*), 10) as done
     from quest_progress_log l
     join party_members m on m.user_id = l.user_id and m.party_id = p_party
-    where l.day >= public.lq_week_start()
+    where l.party_id = p_party
+      and l.day >= public.lq_week_start()
     group by l.user_id, l.day
   ), agg as (
-    select m.user_id, m.nickname,
+    select m.user_id,
+           m.nickname,
+           c.class_id,
+           c.level,
            coalesce(sum(d.done) filter (where d.day = public.lq_today()), 0)::int as today_done,
-           coalesce(sum(d.on_time), 0)::int                                    as week_on_time,
-           coalesce(sum(d.done), 0)::int                                       as week_done
+           count(d.day)::int                                                    as week_active_days,
+           coalesce(sum(d.done), 0)::int                                        as week_done
     from party_members m
+    left join characters c on c.player_id = m.user_id
     left join daily d on d.user_id = m.user_id
     where m.party_id = p_party
-    group by m.user_id, m.nickname
+    group by m.user_id, m.nickname, c.class_id, c.level
   ), vis as (
     select a.*,
-           a.user_id = v_uid                                           as me,
-           coalesce(s.share_today, true)                               as s_today,
-           coalesce(s.share_week, true)                                as s_week,
+           a.user_id = v_uid                                            as me,
+           coalesce(s.share_today, true)                                as s_today,
+           coalesce(s.share_week, true)                                 as s_week,
+           coalesce(s.share_character, true)                            as s_char,
            coalesce(s.show_rank, true) and coalesce(s.share_week, true) as in_rank
     from agg a
     left join share_settings s on s.user_id = a.user_id
@@ -377,31 +427,34 @@ begin
     select v.*,
            case when v.in_rank then
              (rank() over (partition by v.in_rank
-                           order by v.week_on_time desc, v.week_done desc))::int
+                           order by v.week_active_days desc, v.week_done desc))::int
            end as r
     from vis v
   )
   select x.user_id,
          x.nickname,
          x.me,
+         case when x.me or x.s_char  then x.class_id end,
+         case when x.me or x.s_char  then x.level end,
          case when x.me or x.s_today then x.today_done end,
-         case when x.me or x.s_week  then x.week_on_time end,
+         case when x.me or x.s_week  then x.week_active_days end,
          case when x.me or x.s_week  then x.week_done end,
          x.r
   from ranked x
   order by x.r nulls last, x.nickname;
 end $$;
 
--- Thông tin chung của tổ đội + mục tiêu tuần + số người mình đã mời
+-- Thông tin chung của tổ đội + mục tiêu tuần (mỗi người góp tối đa 1/3 mục tiêu) + số người đã mời
 create or replace function public.get_party_overview(p_party uuid)
 returns table (
-  name              text,
-  member_count      int,
-  max_members       int,
-  weekly_goal       int,
-  team_week_on_time int,
-  my_invite_count   int,
-  is_owner          boolean
+  name            text,
+  goal_category   text,
+  member_count    int,
+  max_members     int,
+  weekly_goal     int,
+  team_week_done  int,
+  my_invite_count int,
+  is_owner        boolean
 ) language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 declare v_uid uuid := public._require_uid();
@@ -411,12 +464,19 @@ begin
   end if;
   return query
   select p.name,
+         p.goal_category,
          (select count(*) from party_members m where m.party_id = p.id)::int,
          p.max_members,
          p.weekly_goal,
-         -- chỉ cộng số của người cho phép chia sẻ tuần (và của chính mình)
-         (select coalesce(sum(b.week_on_time), 0) from public.get_party_board(p.id) b)::int,
-         (select count(*) from party_members m where m.invited_by = v_uid)::int,
+         -- chỉ cộng số của người cho phép chia sẻ tuần (và của chính mình), tối đa ceil(goal/3) mỗi người
+         (select coalesce(sum(
+           case
+             when b.week_done is null then 0
+             when p.weekly_goal is null then b.week_done
+             else least(b.week_done, ceil(p.weekly_goal / 3.0)::int)
+           end
+         ), 0) from public.get_party_board(p.id) b)::int,
+         (select count(*) from party_members m where m.party_id = p.id and m.invited_by = v_uid)::int,
          p.owner_id = v_uid
   from parties p
   where p.id = p_party;
@@ -426,21 +486,23 @@ end $$;
 
 revoke execute on function
   public.is_party_member(uuid), public._require_uid(), public._mark_connected(uuid),
-  public.create_party(text, text), public.create_invite(uuid),
+  public.trg_quest_completion_to_party(),
+  public.create_party(text, text, text), public.create_invite(uuid),
   public.join_party(text, text), public.leave_party(uuid),
   public.set_weekly_goal(uuid, int),
-  public.record_quest_completion(text, timestamptz, timestamptz),
   public.get_party_board(uuid), public.get_party_overview(uuid)
   from public, anon;
 
-revoke execute on function public._mark_connected(uuid) from authenticated;
+revoke execute on function
+  public._mark_connected(uuid),
+  public.trg_quest_completion_to_party()
+  from authenticated;
 
 grant execute on function
   public.is_party_member(uuid), public._require_uid(),
-  public.create_party(text, text), public.create_invite(uuid),
+  public.create_party(text, text, text), public.create_invite(uuid),
   public.join_party(text, text), public.leave_party(uuid),
   public.set_weekly_goal(uuid, int),
-  public.record_quest_completion(text, timestamptz, timestamptz),
   public.get_party_board(uuid), public.get_party_overview(uuid)
   to authenticated;
 
@@ -452,28 +514,3 @@ begin
     alter publication supabase_realtime add table public.party_pings;
   end if;
 end $$;
-
--- ---------- Phương án trigger (nếu quest là bảng riêng) -------------------
--- Đọc ARCHITECTURE.md trước. Nếu quest lưu thành dòng trong bảng riêng
--- (ví dụ public.quests có user_id, due_at, completed_at), dùng trigger thay
--- cho việc client gọi record_quest_completion, để client không giả được.
--- Đổi tên bảng/cột cho khớp repo rồi bỏ comment:
---
--- create or replace function public.trg_quest_completed() returns trigger
--- language plpgsql security definer set search_path = public as $$
--- begin
---   if new.completed_at is not null and old.completed_at is null then
---     insert into quest_progress_log (user_id, quest_ref, day, on_time)
---     values (new.user_id, new.id::text,
---             (new.completed_at at time zone 'Asia/Ho_Chi_Minh')::date,
---             new.due_at is not null and new.completed_at <= new.due_at)
---     on conflict do nothing;
---     insert into party_pings (party_id)
---       select party_id from party_members where user_id = new.user_id;
---   end if;
---   return new;
--- end $$;
---
--- create trigger quest_completed_party
---   after update of completed_at on public.quests
---   for each row execute function public.trg_quest_completed();
