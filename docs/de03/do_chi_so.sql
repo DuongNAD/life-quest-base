@@ -1,6 +1,6 @@
 -- Đo chỉ số thành công Đề 03 (dùng cho PL3 và phần "cách đo" khi pitch).
 -- Chạy trong Supabase → SQL Editor của project thật. Chỉ đọc, không sửa dữ liệu.
--- Bỏ 4 tài khoản demo aifus-demo-*@example.com để số liệu chỉ gồm người thử thật.
+-- Bỏ mọi tài khoản @example.com (4 tài khoản demo và tài khoản QA) để chỉ còn người thử thật.
 --
 -- Nguồn dữ liệu: bảng public.app_events (migration 20261203000000_de03_party.sql).
 --   party_connected: ghi 1 lần khi người dùng có người bạn đầu tiên trong tổ đội.
@@ -14,7 +14,7 @@ with connected as (
   from public.app_events e
   join auth.users u on u.id = e.user_id
   where e.name = 'party_connected'
-    and u.email not like 'aifus-demo-%@example.com'
+    and u.email not like '%@example.com'
   group by e.user_id
 ), reopened as (
   select c.user_id
@@ -39,7 +39,7 @@ with solo_first_open as (
   from public.app_events e
   join auth.users u on u.id = e.user_id
   where e.name = 'app_open'
-    and u.email not like 'aifus-demo-%@example.com'
+    and u.email not like '%@example.com'
     and not exists (
       select 1 from public.app_events c
       where c.user_id = e.user_id and c.name = 'party_connected'
@@ -62,12 +62,12 @@ select
   round(100.0 * (select count(*) from solo_reopened)
         / nullif((select count(*) from solo_first_open), 0), 1) as ty_le_phan_tram;
 
--- 3. Tổng quan tổ đội (bỏ tổ đội do tài khoản demo làm chủ).
+-- 3. Tổng quan tổ đội (bỏ tổ đội do tài khoản @example.com làm chủ).
 with real_parties as (
   select p.id
   from public.parties p
   join auth.users u on u.id = p.owner_id
-  where u.email not like 'aifus-demo-%@example.com'
+  where u.email not like '%@example.com'
 ), sizes as (
   select pm.party_id, count(*) as members
   from public.party_members pm

@@ -22,7 +22,7 @@ Tài liệu và mã nguồn cho Đề 03: tăng tương tác giữa người ch�
 - `supabase/tests/de03_party_rls_test.sql`: 15 nhóm test RLS + Trigger + Storage isolation (chặn người ngoài, chặn giả vật phẩm/huy hiệu, chặn đọc ảnh Storage ngoài tổ đội...).
 - `supabase/tests/run-pglite.mjs`: chạy test trên PGlite, không cần Docker.
 - `scripts/smoke-party-supabase.mjs`: chạy luồng MVP trên Supabase thật và tạo 4 tài khoản demo; cần `LQ_DEMO_PASSWORD` trong `.env`.
-- `docs/de03/do_chi_so.sql`: câu SQL chỉ đọc để đo chỉ số thành công (% mở lại app trong 24h sau khi có bạn, đối chứng người chưa có bạn, tổng quan tổ đội); chạy trong SQL Editor, đã bỏ tài khoản demo.
+- `docs/de03/do_chi_so.sql`: câu SQL chỉ đọc để đo chỉ số thành công (% mở lại app trong 24h sau khi có bạn, đối chứng người chưa có bạn, tổng quan tổ đội); chạy trong SQL Editor, đã bỏ mọi tài khoản @example.com (demo và QA).
 
 ```bash
 npm i -D @electric-sql/pglite
