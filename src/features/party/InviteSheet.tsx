@@ -1,0 +1,151 @@
+import { Modal, Pressable, Share, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import QRCode from 'react-native-qrcode-svg';
+
+import { AppText, Badge, Button, InlineFeedback, Panel } from '@/components/ui';
+import { formatNumber } from '@/lib/format';
+import { colors, radius, spacing } from '@/theme';
+
+interface InviteSheetProps {
+  visible: boolean;
+  partyName: string;
+  inviteCode: string | null;
+  myInviteCount: number;
+  generating: boolean;
+  error: string | null;
+  onGenerate: () => Promise<void>;
+  onClose: () => void;
+}
+
+export function InviteSheet({
+  visible,
+  partyName,
+  inviteCode,
+  myInviteCount,
+  generating,
+  error,
+  onGenerate,
+  onClose,
+}: InviteSheetProps) {
+  const { t } = useTranslation();
+
+  const handleShare = async () => {
+    if (!inviteCode) {
+      return;
+    }
+    const message = t('party.inviteSheet.shareMessage', {
+      name: partyName,
+      code: inviteCode,
+    });
+    try {
+      await Share.share({ message });
+    } catch {
+      // Browsers without Web Share API can fall back to clipboard.
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        void navigator.clipboard.writeText(message).catch(() => undefined);
+      }
+    }
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Pressable style={styles.dialog} onPress={() => undefined}>
+          <Panel style={styles.panel}>
+            <View style={styles.header}>
+              <AppText variant="heading">{t('party.inviteSheet.title')}</AppText>
+              <AppText variant="caption" color={colors.parchmentDim}>
+                {t('party.inviteSheet.subtitle')}
+              </AppText>
+            </View>
+
+            <Badge
+              label={t('party.inviteSheet.invitedCount', {
+                count: formatNumber(myInviteCount),
+              })}
+              color={colors.goldBright}
+            />
+
+            {inviteCode ? (
+              <View style={styles.qrBlock}>
+                <View style={styles.qrFrame}>
+                  <QRCode
+                    value={inviteCode}
+                    size={176}
+                    backgroundColor={colors.ivory}
+                    color={colors.background}
+                  />
+                </View>
+                <AppText variant="stat" color={colors.goldBright} style={styles.codeText}>
+                  {inviteCode}
+                </AppText>
+              </View>
+            ) : null}
+
+            <InlineFeedback message={error} tone="danger" />
+
+            <View style={styles.actions}>
+              {inviteCode ? (
+                <Button
+                  label={t('party.inviteSheet.share')}
+                  onPress={() => {
+                    void handleShare();
+                  }}
+                />
+              ) : null}
+              <Button
+                tone={inviteCode ? 'secondary' : 'primary'}
+                label={
+                  generating
+                    ? t('party.inviteSheet.generating')
+                    : t('party.inviteSheet.generate')
+                }
+                disabled={generating}
+                onPress={() => {
+                  void onGenerate();
+                }}
+              />
+              <Button tone="secondary" label={t('party.inviteSheet.close')} onPress={onClose} />
+            </View>
+          </Panel>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  dialog: {
+    width: '100%',
+    maxWidth: 420,
+  },
+  panel: {
+    borderColor: colors.goldDeep,
+  },
+  header: {
+    gap: spacing.xs,
+  },
+  qrBlock: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  qrFrame: {
+    padding: spacing.md,
+    backgroundColor: colors.ivory,
+    borderRadius: radius.sm,
+  },
+  codeText: {
+    letterSpacing: 3,
+  },
+  actions: {
+    gap: spacing.sm,
+  },
+});

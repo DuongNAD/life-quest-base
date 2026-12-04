@@ -3,6 +3,7 @@ import { create } from 'zustand';
 
 import { supabase } from '@/data/supabase/client';
 import { resetBootstrap } from '@/game/bootstrap';
+import { usePartyStore } from '@/stores/partyStore';
 
 interface AuthState {
   ready: boolean;
@@ -26,6 +27,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   signOut: async () => {
     await supabase.auth.signOut();
     resetBootstrap();
+    usePartyStore.getState().reset();
     set({ session: null, user: null });
   },
 }));
