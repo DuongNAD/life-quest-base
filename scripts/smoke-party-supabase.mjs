@@ -105,6 +105,17 @@ async function ensureAccount(url, anonKey, acc) {
     if (cErr) throw new Error(`Lỗi tạo character (${acc.email}): ${cErr.message}`);
   }
 
+  const { error: eqErr } = await client.from('equipment').upsert(
+    {
+      player_id: userId,
+      weapon_item_id: null,
+      armor_item_id: null,
+      accessory_item_id: null,
+    },
+    { onConflict: 'player_id', ignoreDuplicates: true },
+  );
+  if (eqErr) throw new Error(`Lỗi tạo equipment (${acc.email}): ${eqErr.message}`);
+
   return { client, userId };
 }
 
