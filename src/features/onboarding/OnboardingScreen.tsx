@@ -17,7 +17,6 @@ import { validateCharacterName } from '@/domain/services/characterService';
 import { AVATAR_IDS, type AvatarId, type CharacterClassId } from '@/domain/types';
 import { PersistenceError } from '@/data/errors';
 import { createCharacter } from '@/game/commands/createCharacter';
-import { LanguagePicker } from '@/features/settings/LanguagePicker';
 import { useLayoutMode } from '@/layout/useLayoutMode';
 import { useSessionStore } from '@/stores/sessionStore';
 import { colors, spacing } from '@/theme';
@@ -138,7 +137,6 @@ export function OnboardingScreen() {
         <Panel>
           <AppText variant="title">{t('onboarding.welcomeTitle')}</AppText>
           <AppText variant="body">{t('onboarding.welcomeBody')}</AppText>
-          <LanguagePicker />
         </Panel>
       ) : null}
 
@@ -229,6 +227,9 @@ export function OnboardingScreen() {
                   <AppText variant="caption">
                     {t('onboarding.startingSkill')}: {t(`classes.${entry.id}.skillName`)}
                   </AppText>
+                  <AppText variant="caption" color={colors.goldBright}>
+                    {t('onboarding.xpFocus')}: {t(`classes.${entry.id}.xpFocus`)}
+                  </AppText>
                 </Pressable>
               );
             })}
@@ -257,6 +258,9 @@ export function OnboardingScreen() {
               <AppText variant="caption">
                 {t(`classes.${selectedClass.id}.skillName`)} —{' '}
                 {t(`classes.${selectedClass.id}.skillDescription`)}
+              </AppText>
+              <AppText variant="caption" color={colors.goldBright}>
+                {t('onboarding.xpFocus')}: {t(`classes.${selectedClass.id}.xpFocus`)}
               </AppText>
             </View>
           </View>
