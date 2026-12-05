@@ -3,7 +3,7 @@ import {
   useCameraPermissions,
   type BarcodeScanningResult,
 } from 'expo-camera';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -19,12 +19,14 @@ import { TextField } from '@/components/ui/TextField';
 import { extractInviteCode, PartyError } from '@/domain/services/partyService';
 import { joinPartyByCode } from '@/game/commands/party';
 import { usePlayerStore } from '@/stores/playerStore';
+import { useSessionStore } from '@/stores/sessionStore';
 import { colors, radius, spacing } from '@/theme';
 
 export function JoinPartyScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const character = usePlayerStore((state) => state.character);
+  const needsOnboarding = useSessionStore((state) => state.needsOnboarding);
   const [permission, requestPermission] = useCameraPermissions();
   // Invite links and QR codes open /party/join?code=XXXX: fill the code in for the player.
   const params = useLocalSearchParams<{ code?: string | string[] }>();
@@ -44,6 +46,24 @@ export function JoinPartyScreen() {
       setCode(linkedCode);
     }
   }, [linkedCode]);
+
+  useEffect(() => {
+    if (character?.name) {
+      setNickname((current) => (current.trim().length === 0 ? character.name : current));
+    }
+  }, [character?.name]);
+
+  if (needsOnboarding) {
+    return (
+      <Redirect
+        href={
+          linkedCode
+            ? { pathname: '/onboarding', params: { inviteCode: linkedCode } }
+            : '/onboarding'
+        }
+      />
+    );
+  }
 
   const handleToggleScan = async () => {
     setError(null);
