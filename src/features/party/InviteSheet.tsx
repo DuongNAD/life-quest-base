@@ -63,6 +63,23 @@ export function InviteSheet({
     }
   };
 
+  const handleCopyLink = async () => {
+    if (!inviteCode) {
+      return;
+    }
+    const target = inviteLink ?? inviteCode;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(target);
+        setCopiedNotice(t('party.inviteSheet.linkCopied'));
+        return;
+      }
+      await Share.share({ message: target });
+    } catch {
+      setCopiedNotice(t('party.inviteSheet.copiedFallback', { code: inviteCode }));
+    }
+  };
+
   const handleShare = async () => {
     if (!inviteCode) {
       return;
@@ -122,25 +139,34 @@ export function InviteSheet({
 
             <View style={styles.actions}>
               {inviteCode ? (
-                <View style={styles.sharePair}>
-                  <View style={styles.halfButton}>
-                    <Button
-                      label={t('party.inviteSheet.share')}
-                      onPress={() => {
-                        void handleShare();
-                      }}
-                    />
+                <>
+                  <Button
+                    label={t('party.inviteSheet.copyLink')}
+                    onPress={() => {
+                      void handleCopyLink();
+                    }}
+                  />
+                  <View style={styles.sharePair}>
+                    <View style={styles.halfButton}>
+                      <Button
+                        tone="secondary"
+                        label={t('party.inviteSheet.copy')}
+                        onPress={() => {
+                          void handleCopy();
+                        }}
+                      />
+                    </View>
+                    <View style={styles.halfButton}>
+                      <Button
+                        tone="secondary"
+                        label={t('party.inviteSheet.share')}
+                        onPress={() => {
+                          void handleShare();
+                        }}
+                      />
+                    </View>
                   </View>
-                  <View style={styles.halfButton}>
-                    <Button
-                      tone="secondary"
-                      label={t('party.inviteSheet.copy')}
-                      onPress={() => {
-                        void handleCopy();
-                      }}
-                    />
-                  </View>
-                </View>
+                </>
               ) : null}
               <Button
                 tone={inviteCode ? 'secondary' : 'primary'}
