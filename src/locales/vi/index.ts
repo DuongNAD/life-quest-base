@@ -666,6 +666,8 @@ export const vi: Locale = {
     delete: 'Xóa',
     save: 'Lưu nhiệm vụ',
     saving: 'Đang lưu',
+    created: 'Đã tạo nhiệm vụ thành công.',
+    updated: 'Đã cập nhật nhiệm vụ.',
     due: 'Hạn {{date}}',
     noDue: 'Không có hạn',
     parent: 'Thuộc {{title}}',

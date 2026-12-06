@@ -664,6 +664,8 @@ export const en = {
     delete: 'Delete',
     save: 'Save quest',
     saving: 'Saving',
+    created: 'Quest created successfully.',
+    updated: 'Quest updated successfully.',
     due: 'Due {{date}}',
     noDue: 'No due date',
     parent: 'Part of {{title}}',

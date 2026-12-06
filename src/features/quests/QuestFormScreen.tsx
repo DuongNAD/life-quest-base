@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
+import { InlineFeedback } from '@/components/ui/InlineFeedback';
 import { Panel } from '@/components/ui/Panel';
 import { Screen } from '@/components/ui/Screen';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
@@ -44,19 +45,38 @@ export function QuestFormScreen({ questId }: QuestFormScreenProps) {
   const [parentQuestId, setParentQuestId] = useState<string | null>(existing?.parentQuestId ?? null);
   const [required, setRequired] = useState(existing?.required ?? true);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reward = rewardForDifficulty(difficulty);
   const mains = quests.filter(
     (quest) => quest.questType === 'main' && quest.status === 'active' && !quest.archivedAt && quest.id !== questId,
   );
   const recurrence = recurrenceForType(questType);
 
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
+
+  const goBackSafely = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/quests');
+    }
+  };
+
   const save = () => {
-    if (saving) {
+    if (saving || feedback) {
       return;
     }
     setSaving(true);
     setError(null);
+    setFeedback(null);
     const draft = {
       title,
       description,
@@ -70,7 +90,10 @@ export function QuestFormScreen({ questId }: QuestFormScreenProps) {
     const action = existing ? updateQuestCommand(existing.id, draft) : createQuestCommand(draft);
     action
       .then(() => {
-        router.back();
+        setFeedback(t(existing ? 'quests.updated' : 'quests.created'));
+        redirectTimerRef.current = setTimeout(() => {
+          goBackSafely();
+        }, 800);
       })
       .catch((caught: unknown) => {
         const code = caught instanceof DomainError ? caught.message : 'generic';
@@ -89,7 +112,7 @@ export function QuestFormScreen({ questId }: QuestFormScreenProps) {
           subtitle={t('quests.form.systemLocked')}
           title={t('quests.form.editTitle')}
         />
-        <Button label={t('onboarding.back')} onPress={() => router.back()} tone="secondary" />
+        <Button label={t('onboarding.back')} onPress={goBackSafely} tone="secondary" />
       </Screen>
     );
   }
@@ -192,12 +215,13 @@ export function QuestFormScreen({ questId }: QuestFormScreenProps) {
         ) : null}
       </Panel>
       <View style={styles.actions}>
+        <InlineFeedback message={feedback} tone="success" />
         <Button
-          disabled={saving}
+          disabled={saving || Boolean(feedback)}
           label={saving ? t('quests.saving') : t('quests.save')}
           onPress={save}
         />
-        <Button label={t('onboarding.back')} onPress={() => router.back()} tone="secondary" />
+        <Button label={t('onboarding.back')} onPress={goBackSafely} tone="secondary" />
       </View>
     </Screen>
   );
