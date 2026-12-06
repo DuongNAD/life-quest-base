@@ -20,6 +20,7 @@ import { adventureBonus } from '@/domain/services/skillService';
 import type { CampaignAction, CampaignBattleState } from '@/domain/types';
 import { syncAdventureSkills } from '@/game/skills/syncAdventureSkills';
 import { createId } from '@/lib/id';
+import { runExclusive } from '@/lib/serialQueue';
 import { nowIso } from '@/lib/time';
 import { useCampaignStore } from '@/stores/campaignStore';
 import { useInventoryStore } from '@/stores/inventoryStore';
@@ -30,6 +31,7 @@ export async function performCampaignAction(
   action: CampaignAction,
   activeSkillId?: string,
 ): Promise<CampaignBattleState> {
+  return runExclusive(async () => {
   const current = useCampaignStore.getState().battle;
   if (!current || current.outcome !== 'ongoing') {
     throw new DomainError('battle_over');
@@ -146,4 +148,5 @@ export async function performCampaignAction(
   useCampaignStore.getState().setBattle(next);
   useCampaignStore.getState().setLastRewards(rewards);
   return next;
+  });
 }

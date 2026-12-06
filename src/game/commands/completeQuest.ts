@@ -27,6 +27,7 @@ import { planSystemQuestChanges } from '@/domain/services/systemQuestService';
 import type { CharacterSkill, QuestOccurrence, UnlockedAchievement } from '@/domain/types';
 import type { MilestoneGrant } from '@/domain/services/achievementService';
 import { createId } from '@/lib/id';
+import { runExclusive } from '@/lib/serialQueue';
 import { nowIso } from '@/lib/time';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useRewardNoticeStore } from '@/stores/rewardNoticeStore';
@@ -36,9 +37,11 @@ import { useQuestStore } from '@/stores/questStore';
 
 /**
  * Completes an active quest, or today's/this week's occurrence of a recurring quest.
- * Rewards, the completion row, and the character are written in one transaction.
+ * Writes run sequentially without rollback; runExclusive only prevents concurrent
+ * writes on the same device.
  */
 export async function completeQuest(questId: string): Promise<QuestRewardNotice> {
+  return runExclusive(async () => {
   const db = await getDatabase();
   const completedAt = nowIso();
   const now = new Date();
@@ -167,4 +170,5 @@ export async function completeQuest(questId: string): Promise<QuestRewardNotice>
   // Best-effort refresh of party board, streak, badges, and seasonal collection after server trigger.
   void loadMyParties().catch(() => undefined);
   return notice;
+  });
 }

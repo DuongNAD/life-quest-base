@@ -9,6 +9,7 @@ import {
 } from '@/domain/services/characterService';
 import { settleAchievements } from '@/game/achievements/settleAchievements';
 import type { Character, Player } from '@/domain/types';
+import { runExclusive } from '@/lib/serialQueue';
 import { nowIso } from '@/lib/time';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useProgressStore } from '@/stores/progressStore';
@@ -17,6 +18,7 @@ import { useSkillNoticeStore, useSkillStore } from '@/stores/skillStore';
 
 /** Spend unspent attribute points and persist the character in one transaction. */
 export async function allocateAttributes(spend: AttributeSpend): Promise<void> {
+  return runExclusive(async () => {
   const db = await getDatabase();
   const updatedAt = nowIso();
   const published: {
@@ -70,4 +72,5 @@ export async function allocateAttributes(spend: AttributeSpend): Promise<void> {
       }),
     );
   }
+  });
 }

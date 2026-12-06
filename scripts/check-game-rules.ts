@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { ACHIEVEMENTS, findMilestone } from '../src/domain/catalog/achievements';
+import { runExclusive } from '../src/lib/serialQueue';
 import { CAMPAIGN_CHAPTERS, campaignStageCount, findCampaignStage } from '../src/domain/catalog/campaign';
 import { CHARACTER_CLASSES } from '../src/domain/catalog/classes';
 import { EQUIPMENT_CATALOG, findCatalogItem } from '../src/domain/catalog/items';
@@ -3108,12 +3109,63 @@ function checkPartyRules(): void {
   assert.equal(Object.keys(vi.party.collection.items).length, 12);
 }
 
+async function checkSerialQueue(): Promise<void> {
+  const delay = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+
+  const events: string[] = [];
+  let active = 0;
+
+  const first = runExclusive(async () => {
+    active += 1;
+    assert.equal(active, 1);
+    events.push('start-1');
+    await delay(35);
+    assert.equal(active, 1);
+    events.push('end-1');
+    active -= 1;
+    return 'first';
+  });
+
+  const second = runExclusive(async () => {
+    active += 1;
+    assert.equal(active, 1);
+    events.push('start-2');
+    await delay(5);
+    assert.equal(active, 1);
+    events.push('end-2');
+    active -= 1;
+    return 'second';
+  });
+
+  const [firstResult, secondResult] = await Promise.all([first, second]);
+  assert.equal(firstResult, 'first');
+  assert.equal(secondResult, 'second');
+  assert.deepEqual(events, ['start-1', 'end-1', 'start-2', 'end-2']);
+
+  const failing = runExclusive(async () => {
+    await delay(10);
+    throw new Error('boom');
+  });
+
+  const recovered = runExclusive(async () => {
+    await delay(5);
+    return 'recovered';
+  });
+
+  await assert.rejects(failing, /boom/);
+  assert.equal(await recovered, 'recovered');
+}
+
 checkActivityRules();
 checkAchievementRules();
 checkCampaignRules();
 checkPartyRules();
 checkCompletionRollback()
   .then(() => checkProgressPersistence())
+  .then(() => checkSerialQueue())
   // Local SQLite migration fixtures removed after the Supabase cutover.
   .then(() => {
     console.log('Game rules checked.');

@@ -6,6 +6,7 @@ import { DomainError } from '@/domain/errors';
 import { achievementRewardNotice } from '@/domain/services/rewardNotice';
 import { unequipItemRecord, type UnequipResult } from '@/domain/services/equipmentService';
 import { equippedSlotsFrom, settleAchievements } from '@/game/achievements/settleAchievements';
+import { runExclusive } from '@/lib/serialQueue';
 import { nowIso } from '@/lib/time';
 import type { EquipmentSlot } from '@/domain/types';
 import { useInventoryStore } from '@/stores/inventoryStore';
@@ -16,6 +17,7 @@ import { useSkillNoticeStore, useSkillStore } from '@/stores/skillStore';
 
 /** Clear one slot. Ownership stays on the inventory row. */
 export async function unequipItem(slot: EquipmentSlot): Promise<UnequipResult> {
+  return runExclusive(async () => {
   const db = await getDatabase();
   const published: {
     result: UnequipResult | null;
@@ -66,4 +68,5 @@ export async function unequipItem(slot: EquipmentSlot): Promise<UnequipResult> {
     );
   }
   return published.result;
+  });
 }

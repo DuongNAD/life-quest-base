@@ -8,11 +8,13 @@ import {
 } from '@/data/repositories/characterRepository';
 import { getPlayer } from '@/data/repositories/playerRepository';
 import { raiseSkillRank as raiseRank } from '@/domain/services/skillService';
+import { runExclusive } from '@/lib/serialQueue';
 import { nowIso } from '@/lib/time';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useSkillStore } from '@/stores/skillStore';
 
 export async function raiseSkillRank(skillId: string): Promise<void> {
+  return runExclusive(async () => {
   const db = await getDatabase();
   const player = await getPlayer();
   const character = await getCharacterByPlayerId(player.id);
@@ -31,4 +33,5 @@ export async function raiseSkillRank(skillId: string): Promise<void> {
   usePlayerStore.getState().setProfile(player, result.character);
   useSkillStore.getState().setSkills(result.skills);
   useSkillStore.getState().setEquippedActiveIds(equipped);
+  });
 }

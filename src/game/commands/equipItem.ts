@@ -6,6 +6,7 @@ import { DomainError } from '@/domain/errors';
 import { achievementRewardNotice } from '@/domain/services/rewardNotice';
 import { equipItemRecord, type EquipResult } from '@/domain/services/equipmentService';
 import { equippedSlotsFrom, settleAchievements } from '@/game/achievements/settleAchievements';
+import { runExclusive } from '@/lib/serialQueue';
 import { nowIso } from '@/lib/time';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { usePlayerStore } from '@/stores/playerStore';
@@ -15,6 +16,7 @@ import { useSkillNoticeStore, useSkillStore } from '@/stores/skillStore';
 
 /** Equip an owned item. The character's stored attributes are left as they are. */
 export async function equipItem(itemId: string): Promise<EquipResult> {
+  return runExclusive(async () => {
   const db = await getDatabase();
   const published: {
     result: EquipResult | null;
@@ -65,4 +67,5 @@ export async function equipItem(itemId: string): Promise<EquipResult> {
     );
   }
   return published.result;
+  });
 }

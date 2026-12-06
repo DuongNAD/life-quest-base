@@ -4,6 +4,7 @@ import { getPlayer, savePlayer } from '@/data/repositories/playerRepository';
 import { DomainError } from '@/domain/errors';
 import { reviseCharacterProfileRecord } from '@/domain/services/characterService';
 import type { Character, Player } from '@/domain/types';
+import { runExclusive } from '@/lib/serialQueue';
 import { nowIso } from '@/lib/time';
 import { usePlayerStore } from '@/stores/playerStore';
 
@@ -12,6 +13,7 @@ export async function reviseCharacterProfile(input: {
   name?: string;
   avatarId?: string;
 }): Promise<void> {
+  return runExclusive(async () => {
   const db = await getDatabase();
   const updatedAt = nowIso();
   const published: { player: Player | null; character: Character | null } = {
@@ -34,4 +36,5 @@ export async function reviseCharacterProfile(input: {
   }
 
   usePlayerStore.getState().setProfile(published.player, published.character);
+  });
 }

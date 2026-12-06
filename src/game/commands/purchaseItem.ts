@@ -8,6 +8,7 @@ import { purchaseItemRecord } from '@/domain/services/equipmentService';
 import { equippedSlotsFrom, settleAchievements } from '@/game/achievements/settleAchievements';
 import type { Character, Player, PlayerInventory } from '@/domain/types';
 import { createId } from '@/lib/id';
+import { runExclusive } from '@/lib/serialQueue';
 import { nowIso } from '@/lib/time';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { usePlayerStore } from '@/stores/playerStore';
@@ -17,6 +18,7 @@ import { useSkillNoticeStore, useSkillStore } from '@/stores/skillStore';
 
 /** Buy one catalog item. Gold and inventory change together, or not at all. */
 export async function purchaseItem(itemId: string): Promise<PlayerInventory> {
+  return runExclusive(async () => {
   const db = await getDatabase();
   const purchasedAt = nowIso();
   const published: {
@@ -95,4 +97,5 @@ export async function purchaseItem(itemId: string): Promise<PlayerInventory> {
     );
   }
   return published.inventory;
+  });
 }
