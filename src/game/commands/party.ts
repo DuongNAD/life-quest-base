@@ -14,21 +14,32 @@ import {
   rpcGetMyStreakStatus,
   rpcGetPartyBadges,
   rpcGetPartyBoard,
+  rpcGetPartyBossAttacks,
+  rpcGetPartyBossState,
   rpcGetPartyOverview,
   rpcGetPartySignals,
   rpcJoinParty,
   rpcLeaveParty,
+  rpcListPartyQuestOffers,
   rpcRecordPartyMoment,
   rpcRecoverMyStreak,
+  rpcRespondPartyQuestOffer,
   rpcSendPartyCheer,
   rpcSendPartyNudge,
+  rpcSendPartyQuestOffer,
   rpcSetWeeklyGoal,
+  rpcStrikePartyBoss,
   rpcVouchTeammateStreak,
   saveShareSettings,
   subscribePartyPings,
   uploadMomentObject,
   type ShareSettingsInput,
 } from '@/data/repositories/partyRepository';
+import { getQuestById } from '@/data/repositories/questRepository';
+import {
+  validateQuestOfferInput,
+  type QuestOfferDraftInput,
+} from '@/domain/services/partyBossService';
 import {
   buildMomentStoragePath,
   normalizeInviteCode,
@@ -47,6 +58,8 @@ import type {
   CheerEmoji,
   OccasionChallenge,
   Party,
+  PartyBossAttackKind,
+  PartyBossStrikeResult,
   PartyWeeklyBadge,
   PartyWeeklySummary,
   QuestCategory,
@@ -55,6 +68,8 @@ import type {
 } from '@/domain/types';
 import { pickMomentPhoto } from '@/lib/momentPhoto';
 import { usePartyStore } from '@/stores/partyStore';
+import { usePlayerStore } from '@/stores/playerStore';
+import { useQuestStore } from '@/stores/questStore';
 
 function toPartyError(error: unknown): PartyError {
   if (error instanceof PartyError) {
@@ -72,14 +87,18 @@ export async function refreshParty(partyId?: string): Promise<void> {
   }
 
   try {
-    const [overview, board, invites, signals, badges, streakStatus] = await Promise.all([
-      rpcGetPartyOverview(targetId),
-      rpcGetPartyBoard(targetId),
-      listPartyInvites(targetId),
-      rpcGetPartySignals(targetId),
-      rpcGetPartyBadges(targetId),
-      rpcGetMyStreakStatus(targetId),
-    ]);
+    const [overview, board, invites, signals, badges, streakStatus, bossState, bossAttacks, questOffers] =
+      await Promise.all([
+        rpcGetPartyOverview(targetId),
+        rpcGetPartyBoard(targetId),
+        listPartyInvites(targetId),
+        rpcGetPartySignals(targetId),
+        rpcGetPartyBadges(targetId),
+        rpcGetMyStreakStatus(targetId),
+        rpcGetPartyBossState(targetId),
+        rpcGetPartyBossAttacks(targetId),
+        rpcListPartyQuestOffers(targetId),
+      ]);
 
     const momentPaths = board
       .map((row) => row.todayMomentPath)
@@ -95,6 +114,9 @@ export async function refreshParty(partyId?: string): Promise<void> {
       badges,
       streakStatus,
       momentUrls,
+      bossState,
+      bossAttacks,
+      questOffers,
     });
   } catch (error: unknown) {
     const partyError = toPartyError(error);
@@ -155,6 +177,9 @@ export async function loadMyParties(): Promise<Party[]> {
         badges: [],
         streakStatus: null,
         momentUrls: {},
+        bossState: null,
+        bossAttacks: [],
+        questOffers: [],
         weeklySummary: null,
       });
     }
@@ -253,6 +278,9 @@ export async function leaveParty(partyId: string): Promise<void> {
         badges: [],
         streakStatus: null,
         momentUrls: {},
+        bossState: null,
+        bossAttacks: [],
+        questOffers: [],
       });
     }
   } catch (error: unknown) {
@@ -405,4 +433,74 @@ export async function recordPartyEvent(name: 'app_open' | 'board_viewed'): Promi
 
 export function watchPartyPings(partyId: string, onPing: () => void): () => void {
   return subscribePartyPings(partyId, onPing);
+}
+
+export async function strikePartyBoss(
+  partyId: string,
+  attackKind: PartyBossAttackKind,
+): Promise<PartyBossStrikeResult> {
+  try {
+    const result = await rpcStrikePartyBoss(partyId, attackKind);
+    if (result.bossDefeated && result.goldAwarded > 0) {
+      const { player, character } = usePlayerStore.getState();
+      if (player && character) {
+        usePlayerStore.getState().setProfile(
+          {
+            ...player,
+            gold: player.gold + result.goldAwarded,
+            lifetimeGoldEarned: player.lifetimeGoldEarned + result.goldAwarded,
+          },
+          character,
+        );
+      }
+      void loadSeasonalCollection().catch(() => undefined);
+    }
+    await refreshParty(partyId);
+    return result;
+  } catch (error: unknown) {
+    const partyError = toPartyError(error);
+    usePartyStore.getState().setErrorCode(partyError.code);
+    throw partyError;
+  }
+}
+
+export async function sendPartyQuestOffer(
+  partyId: string,
+  draft: QuestOfferDraftInput,
+): Promise<number> {
+  try {
+    const validated = validateQuestOfferInput(draft);
+    const count = await rpcSendPartyQuestOffer({
+      partyId,
+      ...validated,
+    });
+    await refreshParty(partyId);
+    return count;
+  } catch (error: unknown) {
+    const partyError = toPartyError(error);
+    usePartyStore.getState().setErrorCode(partyError.code);
+    throw partyError;
+  }
+}
+
+export async function respondPartyQuestOffer(
+  partyId: string,
+  offerId: string,
+  accept: boolean,
+): Promise<string | null> {
+  try {
+    const questId = await rpcRespondPartyQuestOffer(offerId, accept);
+    if (accept && questId) {
+      const created = await getQuestById(questId);
+      if (created) {
+        useQuestStore.getState().replaceQuest(created);
+      }
+    }
+    await refreshParty(partyId);
+    return questId;
+  } catch (error: unknown) {
+    const partyError = toPartyError(error);
+    usePartyStore.getState().setErrorCode(partyError.code);
+    throw partyError;
+  }
 }

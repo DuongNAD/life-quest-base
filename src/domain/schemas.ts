@@ -10,9 +10,13 @@ import type {
   OccasionChallenge,
   Party,
   PartyBoardRow,
+  PartyBossAttack,
+  PartyBossState,
+  PartyBossStrikeResult,
   PartyInvite,
   PartyMember,
   PartyOverview,
+  PartyQuestOffer,
   PartySignal,
   PartyStreakStatus,
   PartyWeeklyBadge,
@@ -27,11 +31,18 @@ import type {
 } from '@/domain/types';
 import {
   ACHIEVEMENT_CATEGORIES,
+  ASSIGNABLE_QUEST_DIFFICULTIES,
   AVATAR_IDS,
   CHARACTER_CLASS_IDS,
   CHEER_EMOJIS,
   EQUIPMENT_SLOTS,
   ITEM_RARITIES,
+  PARTY_BOSS_ATTACK_KINDS,
+  PARTY_BOSS_KEYS,
+  PARTY_BOSS_STATUSES,
+  PARTY_BOSS_SYNERGY_TAGS,
+  PARTY_BOSS_TIERS,
+  PARTY_QUEST_OFFER_STATUSES,
   PARTY_ROLES,
   PARTY_SIGNAL_KINDS,
   QUEST_CATEGORIES,
@@ -355,6 +366,10 @@ export const partyBoardRowSchema = z.object({
   todayCheerCount: z.number().int().nonnegative().optional().default(0),
   allowNudges: z.boolean().optional().default(true),
   nudgedByMeToday: z.boolean().optional().default(false),
+  weaponItemId: z.string().min(1).nullable().optional().default(null),
+  armorItemId: z.string().min(1).nullable().optional().default(null),
+  accessoryItemId: z.string().min(1).nullable().optional().default(null),
+  allowQuestAssign: z.boolean().optional().default(true),
 });
 
 export const partyOverviewSchema = z.object({
@@ -379,6 +394,7 @@ export const shareSettingsSchema = z.object({
   showRank: z.boolean(),
   shareStreak: z.boolean().optional().default(true),
   allowNudges: z.boolean().optional().default(true),
+  allowQuestAssign: z.boolean().optional().default(true),
   updatedAt: isoTimestamp,
 });
 
@@ -493,4 +509,87 @@ export function parsePartyStreakStatus(value: unknown): PartyStreakStatus {
 
 export function parsePartySignal(value: unknown): PartySignal {
   return partySignalSchema.parse(value);
+}
+
+export const partyBossStateSchema = z.object({
+  bossId: z.string().min(1),
+  partyId: z.string().min(1),
+  weekStart: z.string().min(1),
+  bossKey: z.enum(PARTY_BOSS_KEYS),
+  tier: z.enum(PARTY_BOSS_TIERS),
+  maxHp: z.number().int().positive(),
+  currentHp: z.number().int().nonnegative(),
+  shieldStacks: z.number().int().nonnegative(),
+  mageEmpowerPending: z.boolean(),
+  mageEmpowerBy: z.string().min(1).nullable(),
+  mageEmpowerFromNickname: z.string().min(1).nullable(),
+  status: z.enum(PARTY_BOSS_STATUSES),
+  goldReward: z.number().int().nonnegative(),
+  defeatedAt: isoTimestamp.nullable(),
+  earnedToday: z.number().int().nonnegative(),
+  usedToday: z.number().int().nonnegative(),
+  chargesLeft: z.number().int().nonnegative(),
+  myDamageDealt: z.number().int().nonnegative(),
+  myDamageCap: z.number().int().positive(),
+  hasDelegatedCombo: z.boolean(),
+});
+
+export const partyBossAttackSchema = z.object({
+  id: z.number().int().positive(),
+  userId: z.string().min(1),
+  nickname: z.string().min(1).max(24),
+  attackKind: z.enum(PARTY_BOSS_ATTACK_KINDS),
+  classId: z.enum(STORED_CLASS_IDS).nullable(),
+  weaponItemId: z.string().min(1).nullable(),
+  damage: z.number().int().positive(),
+  isCrit: z.boolean(),
+  synergyTag: z.enum(PARTY_BOSS_SYNERGY_TAGS).nullable(),
+  delegatedCombo: z.boolean(),
+  createdAt: isoTimestamp,
+});
+
+export const partyBossStrikeResultSchema = z.object({
+  damage: z.number().int().positive(),
+  isCrit: z.boolean(),
+  synergyTag: z.enum(PARTY_BOSS_SYNERGY_TAGS).nullable(),
+  delegatedCombo: z.boolean(),
+  bossRemainingHp: z.number().int().nonnegative(),
+  bossDefeated: z.boolean(),
+  goldAwarded: z.number().int().nonnegative(),
+});
+
+export const partyQuestOfferSchema = z.object({
+  id: z.string().min(1),
+  partyId: z.string().min(1),
+  fromUserId: z.string().min(1),
+  fromNickname: z.string().min(1).max(24),
+  toUserId: z.string().min(1),
+  toNickname: z.string().min(1).max(24),
+  isIncoming: z.boolean(),
+  title: z.string().min(1).max(80),
+  description: z.string().max(240),
+  category: z.enum(QUEST_CATEGORIES),
+  difficulty: z.enum(ASSIGNABLE_QUEST_DIFFICULTIES),
+  dueOn: z.string().min(1).nullable(),
+  status: z.enum(PARTY_QUEST_OFFER_STATUSES),
+  acceptedQuestId: z.string().min(1).nullable(),
+  createdAt: isoTimestamp,
+  respondedAt: isoTimestamp.nullable(),
+  completedAt: isoTimestamp.nullable(),
+});
+
+export function parsePartyBossState(value: unknown): PartyBossState {
+  return partyBossStateSchema.parse(value);
+}
+
+export function parsePartyBossAttack(value: unknown): PartyBossAttack {
+  return partyBossAttackSchema.parse(value);
+}
+
+export function parsePartyBossStrikeResult(value: unknown): PartyBossStrikeResult {
+  return partyBossStrikeResultSchema.parse(value);
+}
+
+export function parsePartyQuestOffer(value: unknown): PartyQuestOffer {
+  return partyQuestOfferSchema.parse(value);
 }

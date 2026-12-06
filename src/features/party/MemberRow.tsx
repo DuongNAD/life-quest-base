@@ -19,6 +19,7 @@ interface MemberRowProps {
   onVouchStreak: (targetUserId: string) => Promise<void>;
   onCaptureMoment: (mode: 'camera' | 'library') => Promise<void>;
   onOpenMoment: (row: PartyBoardRow) => void;
+  onAssignQuest: (toUserId: string) => void;
 }
 
 const CHEER_ICONS: Record<CheerEmoji, keyof typeof Ionicons.glyphMap> = {
@@ -38,6 +39,7 @@ export function MemberRow({
   onVouchStreak,
   onCaptureMoment,
   onOpenMoment,
+  onAssignQuest,
 }: MemberRowProps) {
   const { t } = useTranslation();
 
@@ -67,7 +69,12 @@ export function MemberRow({
   const checkedInToday = row.todayDone !== null && row.todayDone > 0;
   const canShowCheers = !row.isMe && (checkedInToday || momentUrl !== null);
   const canShowNudge = !row.isMe && row.todayDone === 0 && row.allowNudges;
+  const canShowAssign = !row.isMe && row.allowQuestAssign;
   const canVouchNow = row.canBeVouched && myTodayDone >= PARTY_STREAK_VOUCH_MIN_TODAY_QUESTS;
+
+  const gearLabels = [row.weaponItemId, row.armorItemId, row.accessoryItemId]
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    .map((id) => t(`items.${id}.name`, { defaultValue: id }));
 
   return (
     <Panel style={row.isMe ? styles.mePanel : undefined}>
@@ -96,6 +103,14 @@ export function MemberRow({
           <AppText variant="caption" color={colors.parchmentDim}>
             {characterMeta}
           </AppText>
+          {gearLabels.length > 0 ? (
+            <View style={styles.gearRow}>
+              <Ionicons name="shield-outline" size={12} color={colors.gold} />
+              <AppText variant="caption" color={colors.gold} numberOfLines={1} style={styles.gearText}>
+                {t('party.gearSummary', { gear: gearLabels.join(' · ') })}
+              </AppText>
+            </View>
+          ) : null}
         </View>
 
         {momentUrl ? (
@@ -233,6 +248,27 @@ export function MemberRow({
           </Pressable>
         ) : null}
 
+        {canShowAssign ? (
+          <Pressable
+            disabled={busy}
+            accessibilityRole="button"
+            onPress={() => {
+              onAssignQuest(row.userId);
+            }}
+            style={({ pressed }) => [
+              styles.actionChip,
+              styles.chipHighlight,
+              pressed ? styles.pressed : null,
+              busy ? styles.disabled : null,
+            ]}
+          >
+            <Ionicons name="paper-plane-outline" size={14} color={colors.goldBright} />
+            <AppText variant="caption" color={colors.goldBright}>
+              {t('party.assignQuest')}
+            </AppText>
+          </Pressable>
+        ) : null}
+
         {row.isMe && checkedInToday ? (
           <Pressable
             disabled={busy}
@@ -289,6 +325,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.faint,
   },
   nickname: {
+    flexShrink: 1,
+  },
+  gearRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  gearText: {
     flexShrink: 1,
   },
   thumbWrap: {

@@ -3,8 +3,12 @@ import {
   parseOccasionChallenge,
   parseParty,
   parsePartyBoardRow,
+  parsePartyBossAttack,
+  parsePartyBossState,
+  parsePartyBossStrikeResult,
   parsePartyInvite,
   parsePartyOverview,
+  parsePartyQuestOffer,
   parsePartySignal,
   parsePartyStreakStatus,
   parsePartyWeeklyBadge,
@@ -14,12 +18,18 @@ import {
 import { mapPartyRpcError, PartyError } from '@/domain/services/partyService';
 import type { PartyWeeklySummaryInput } from '@/domain/services/partySummaryService';
 import type {
+  AssignableQuestDifficulty,
   CheerEmoji,
   OccasionChallenge,
   Party,
   PartyBoardRow,
+  PartyBossAttack,
+  PartyBossAttackKind,
+  PartyBossState,
+  PartyBossStrikeResult,
   PartyInvite,
   PartyOverview,
+  PartyQuestOffer,
   PartySignal,
   PartyStreakStatus,
   PartyWeeklyBadge,
@@ -56,6 +66,10 @@ interface PartyBoardRowRaw {
   today_cheer_count?: number;
   allow_nudges?: boolean;
   nudged_by_me_today?: boolean;
+  weapon_item_id?: string | null;
+  armor_item_id?: string | null;
+  accessory_item_id?: string | null;
+  allow_quest_assign?: boolean;
 }
 
 interface PartyOverviewRowRaw {
@@ -90,6 +104,7 @@ interface ShareSettingsRow {
   show_rank: boolean;
   share_streak?: boolean;
   allow_nudges?: boolean;
+  allow_quest_assign?: boolean;
   updated_at: string;
 }
 
@@ -159,6 +174,74 @@ export interface ShareSettingsInput {
   showRank: boolean;
   shareStreak: boolean;
   allowNudges: boolean;
+  allowQuestAssign: boolean;
+}
+
+interface PartyBossStateRow {
+  boss_id: string;
+  party_id: string;
+  week_start: string;
+  boss_key: string;
+  tier: string;
+  max_hp: number;
+  current_hp: number;
+  shield_stacks: number;
+  mage_empower_pending: boolean;
+  mage_empower_by: string | null;
+  mage_empower_from_nickname: string | null;
+  status: string;
+  gold_reward: number;
+  defeated_at: string | null;
+  earned_today: number;
+  used_today: number;
+  charges_left: number;
+  my_damage_dealt: number;
+  my_damage_cap: number;
+  has_delegated_combo: boolean;
+}
+
+interface PartyBossAttackRow {
+  id: number;
+  user_id: string;
+  nickname: string;
+  attack_kind: string;
+  class_id: string | null;
+  weapon_item_id: string | null;
+  damage: number;
+  is_crit: boolean;
+  synergy_tag: string | null;
+  delegated_combo: boolean;
+  created_at: string;
+}
+
+interface PartyBossStrikeRow {
+  damage: number;
+  is_crit: boolean;
+  synergy_tag: string | null;
+  delegated_combo: boolean;
+  boss_remaining_hp: number;
+  boss_defeated: boolean;
+  gold_awarded: number;
+}
+
+interface PartyQuestOfferRow {
+  id: string;
+  party_id: string;
+  from_user_id: string;
+  from_nickname: string;
+  to_user_id: string;
+  to_nickname: string;
+  is_incoming: boolean;
+  title: string;
+  description: string;
+  category: string;
+  difficulty: string;
+  due_on: string | null;
+  status: string;
+  accepted_quest_id: string | null;
+  created_at: string;
+  responded_at: string | null;
+  completed_at: string | null;
 }
 
 const MOMENTS_BUCKET = 'party-moments';
@@ -203,6 +286,10 @@ function toBoardRow(row: PartyBoardRowRaw): PartyBoardRow {
     todayCheerCount: row.today_cheer_count ?? 0,
     allowNudges: row.allow_nudges ?? true,
     nudgedByMeToday: row.nudged_by_me_today ?? false,
+    weaponItemId: row.weapon_item_id ?? null,
+    armorItemId: row.armor_item_id ?? null,
+    accessoryItemId: row.accessory_item_id ?? null,
+    allowQuestAssign: row.allow_quest_assign ?? true,
   });
 }
 
@@ -243,7 +330,83 @@ function toShareSettings(row: ShareSettingsRow): ShareSettings {
     showRank: row.show_rank,
     shareStreak: row.share_streak ?? true,
     allowNudges: row.allow_nudges ?? true,
+    allowQuestAssign: row.allow_quest_assign ?? true,
     updatedAt: row.updated_at,
+  });
+}
+
+function toBossState(row: PartyBossStateRow): PartyBossState {
+  return parsePartyBossState({
+    bossId: row.boss_id,
+    partyId: row.party_id,
+    weekStart: row.week_start,
+    bossKey: row.boss_key,
+    tier: row.tier,
+    maxHp: row.max_hp,
+    currentHp: row.current_hp,
+    shieldStacks: row.shield_stacks,
+    mageEmpowerPending: row.mage_empower_pending,
+    mageEmpowerBy: row.mage_empower_by,
+    mageEmpowerFromNickname: row.mage_empower_from_nickname,
+    status: row.status,
+    goldReward: row.gold_reward,
+    defeatedAt: row.defeated_at,
+    earnedToday: row.earned_today,
+    usedToday: row.used_today,
+    chargesLeft: row.charges_left,
+    myDamageDealt: row.my_damage_dealt,
+    myDamageCap: row.my_damage_cap,
+    hasDelegatedCombo: row.has_delegated_combo,
+  });
+}
+
+function toBossAttack(row: PartyBossAttackRow): PartyBossAttack {
+  return parsePartyBossAttack({
+    id: row.id,
+    userId: row.user_id,
+    nickname: row.nickname,
+    attackKind: row.attack_kind,
+    classId: row.class_id,
+    weaponItemId: row.weapon_item_id,
+    damage: row.damage,
+    isCrit: row.is_crit,
+    synergyTag: row.synergy_tag,
+    delegatedCombo: row.delegated_combo,
+    createdAt: row.created_at,
+  });
+}
+
+function toBossStrikeResult(row: PartyBossStrikeRow): PartyBossStrikeResult {
+  return parsePartyBossStrikeResult({
+    damage: row.damage,
+    isCrit: row.is_crit,
+    synergyTag: row.synergy_tag,
+    delegatedCombo: row.delegated_combo,
+    bossRemainingHp: row.boss_remaining_hp,
+    bossDefeated: row.boss_defeated,
+    goldAwarded: row.gold_awarded,
+  });
+}
+
+function toQuestOffer(row: PartyQuestOfferRow): PartyQuestOffer {
+  return parsePartyQuestOffer({
+    id: row.id,
+    partyId: row.party_id,
+    fromUserId: row.from_user_id,
+    fromNickname: row.from_nickname,
+    toUserId: row.to_user_id,
+    toNickname: row.to_nickname,
+    isIncoming: row.is_incoming,
+    title: row.title,
+    description: row.description,
+    category: row.category,
+    difficulty: row.difficulty,
+    dueOn: row.due_on,
+    status: row.status,
+    acceptedQuestId: row.accepted_quest_id,
+    createdAt: row.created_at,
+    respondedAt: row.responded_at,
+    completedAt: row.completed_at,
   });
 }
 
@@ -629,12 +792,25 @@ export async function getShareSettings(): Promise<ShareSettings | null> {
   const { data, error } = await supabase
     .from('share_settings')
     .select(
-      'user_id, share_today, share_week, share_character, show_rank, share_streak, allow_nudges, updated_at',
+      'user_id, share_today, share_week, share_character, show_rank, share_streak, allow_nudges, allow_quest_assign, updated_at',
     )
     .eq('user_id', userId)
     .maybeSingle();
 
-  if (error && error.message.includes('share_streak')) {
+  if (error && error.message.includes('allow_quest_assign')) {
+    const mid = await supabase
+      .from('share_settings')
+      .select(
+        'user_id, share_today, share_week, share_character, show_rank, share_streak, allow_nudges, updated_at',
+      )
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (!mid.error) {
+      return mid.data ? toShareSettings(mid.data as ShareSettingsRow) : null;
+    }
+  }
+
+  if (error && (error.message.includes('share_streak') || error.message.includes('allow_quest_assign'))) {
     const fallback = await supabase
       .from('share_settings')
       .select('user_id, share_today, share_week, share_character, show_rank, updated_at')
@@ -650,6 +826,7 @@ export async function getShareSettings(): Promise<ShareSettings | null> {
 
 export async function saveShareSettings(input: ShareSettingsInput): Promise<ShareSettings> {
   const userId = await requireUserId();
+  const updatedAt = new Date().toISOString();
   const payload = {
     user_id: userId,
     share_today: input.shareToday,
@@ -658,17 +835,43 @@ export async function saveShareSettings(input: ShareSettingsInput): Promise<Shar
     show_rank: input.showRank,
     share_streak: input.shareStreak,
     allow_nudges: input.allowNudges,
-    updated_at: new Date().toISOString(),
+    allow_quest_assign: input.allowQuestAssign,
+    updated_at: updatedAt,
   };
   const { data, error } = await supabase
     .from('share_settings')
     .upsert(payload, { onConflict: 'user_id' })
     .select(
-      'user_id, share_today, share_week, share_character, show_rank, share_streak, allow_nudges, updated_at',
+      'user_id, share_today, share_week, share_character, show_rank, share_streak, allow_nudges, allow_quest_assign, updated_at',
     )
     .single();
 
-  if (error && error.message.includes('share_streak')) {
+  if (error && error.message.includes('allow_quest_assign')) {
+    const mid = await supabase
+      .from('share_settings')
+      .upsert(
+        {
+          user_id: userId,
+          share_today: input.shareToday,
+          share_week: input.shareWeek,
+          share_character: input.shareCharacter,
+          show_rank: input.showRank,
+          share_streak: input.shareStreak,
+          allow_nudges: input.allowNudges,
+          updated_at: updatedAt,
+        },
+        { onConflict: 'user_id' },
+      )
+      .select(
+        'user_id, share_today, share_week, share_character, show_rank, share_streak, allow_nudges, updated_at',
+      )
+      .single();
+    if (!mid.error) {
+      return toShareSettings(mid.data as ShareSettingsRow);
+    }
+  }
+
+  if (error && (error.message.includes('share_streak') || error.message.includes('allow_quest_assign'))) {
     const fallback = await supabase
       .from('share_settings')
       .upsert(
@@ -678,7 +881,7 @@ export async function saveShareSettings(input: ShareSettingsInput): Promise<Shar
           share_week: input.shareWeek,
           share_character: input.shareCharacter,
           show_rank: input.showRank,
-          updated_at: new Date().toISOString(),
+          updated_at: updatedAt,
         },
         { onConflict: 'user_id' },
       )
@@ -690,6 +893,104 @@ export async function saveShareSettings(input: ShareSettingsInput): Promise<Shar
 
   throwIfPartyError(error, 'Could not save share settings.');
   return toShareSettings(data as ShareSettingsRow);
+}
+
+export async function rpcGetPartyBossState(partyId: string): Promise<PartyBossState | null> {
+  const { data, error } = await supabase.rpc('get_party_boss_state', {
+    p_party: partyId,
+  });
+  if (error) {
+    return null;
+  }
+  const raw: unknown = data;
+  const rows = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const first = rows[0] as PartyBossStateRow | undefined;
+  return first ? toBossState(first) : null;
+}
+
+export async function rpcGetPartyBossAttacks(
+  partyId: string,
+  limit = 12,
+): Promise<PartyBossAttack[]> {
+  const { data, error } = await supabase.rpc('get_party_boss_attacks', {
+    p_party: partyId,
+    p_limit: limit,
+  });
+  if (error) {
+    return [];
+  }
+  const raw: unknown = data;
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.map((row) => toBossAttack(row as PartyBossAttackRow));
+}
+
+export async function rpcStrikePartyBoss(
+  partyId: string,
+  attackKind: PartyBossAttackKind,
+): Promise<PartyBossStrikeResult> {
+  const { data, error } = await supabase.rpc('strike_party_boss', {
+    p_party: partyId,
+    p_attack_kind: attackKind,
+  });
+  throwIfPartyError(error, 'Could not strike party boss.');
+  const raw: unknown = data;
+  const rows = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const first = rows[0] as PartyBossStrikeRow | undefined;
+  if (!first) {
+    throw new PartyError('unknown', 'No boss strike result returned.');
+  }
+  return toBossStrikeResult(first);
+}
+
+export async function rpcListPartyQuestOffers(partyId: string): Promise<PartyQuestOffer[]> {
+  const { data, error } = await supabase.rpc('list_party_quest_offers', {
+    p_party: partyId,
+  });
+  if (error) {
+    return [];
+  }
+  const raw: unknown = data;
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.map((row) => toQuestOffer(row as PartyQuestOfferRow));
+}
+
+export async function rpcSendPartyQuestOffer(input: {
+  partyId: string;
+  toUserId: string | null;
+  title: string;
+  description: string;
+  category: QuestCategory;
+  difficulty: AssignableQuestDifficulty;
+  dueOn: string | null;
+}): Promise<number> {
+  const { data, error } = await supabase.rpc('send_party_quest_offer', {
+    p_party: input.partyId,
+    p_to_user: input.toUserId,
+    p_title: input.title,
+    p_description: input.description,
+    p_category: input.category,
+    p_difficulty: input.difficulty,
+    p_due_on: input.dueOn,
+  });
+  throwIfPartyError(error, 'Could not assign quest.');
+  return typeof data === 'number' ? data : 1;
+}
+
+export async function rpcRespondPartyQuestOffer(
+  offerId: string,
+  accept: boolean,
+): Promise<string | null> {
+  const { data, error } = await supabase.rpc('respond_party_quest_offer', {
+    p_offer_id: offerId,
+    p_accept: accept,
+  });
+  throwIfPartyError(error, 'Could not respond to quest offer.');
+  const raw: unknown = data;
+  return typeof raw === 'string' && raw.length > 0 ? raw : null;
 }
 
 export async function insertPartyEvent(name: 'app_open' | 'board_viewed'): Promise<void> {

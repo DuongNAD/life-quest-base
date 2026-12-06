@@ -14,6 +14,7 @@ export interface ShareSettingsDraft {
   showRank: boolean;
   shareStreak: boolean;
   allowNudges: boolean;
+  allowQuestAssign: boolean;
 }
 
 interface PrivacySheetProps {
@@ -30,6 +31,7 @@ const DEFAULT_DRAFT: ShareSettingsDraft = {
   showRank: true,
   shareStreak: true,
   allowNudges: true,
+  allowQuestAssign: true,
 };
 
 function toDraft(settings: ShareSettings | null): ShareSettingsDraft {
@@ -43,6 +45,7 @@ function toDraft(settings: ShareSettings | null): ShareSettingsDraft {
     showRank: settings.showRank,
     shareStreak: settings.shareStreak,
     allowNudges: settings.allowNudges,
+    allowQuestAssign: settings.allowQuestAssign,
   };
 }
 
@@ -144,6 +147,14 @@ export function PrivacySheet({ visible, settings, onSave, onClose }: PrivacyShee
                 value={draft.allowNudges}
                 onValueChange={(value) => {
                   setDraft((prev) => ({ ...prev, allowNudges: value }));
+                }}
+              />
+              <ToggleRow
+                title={t('party.privacySheet.allowQuestAssign')}
+                description={t('party.privacySheet.allowQuestAssignDesc')}
+                value={draft.allowQuestAssign}
+                onValueChange={(value) => {
+                  setDraft((prev) => ({ ...prev, allowQuestAssign: value }));
                 }}
               />
             </ScrollView>

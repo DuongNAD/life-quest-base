@@ -5,8 +5,11 @@ import type {
   OccasionChallenge,
   Party,
   PartyBoardRow,
+  PartyBossAttack,
+  PartyBossState,
   PartyInvite,
   PartyOverview,
+  PartyQuestOffer,
   PartySignal,
   PartyStreakStatus,
   PartyWeeklyBadge,
@@ -24,6 +27,9 @@ interface ActivePartySnapshot {
   badges: PartyWeeklyBadge[];
   streakStatus: PartyStreakStatus | null;
   momentUrls: Record<string, string>;
+  bossState: PartyBossState | null;
+  bossAttacks: PartyBossAttack[];
+  questOffers: PartyQuestOffer[];
 }
 
 interface PartyState {
@@ -40,6 +46,9 @@ interface PartyState {
   collection: SeasonalCollectionItem[];
   streakStatus: PartyStreakStatus | null;
   momentUrls: Record<string, string>;
+  bossState: PartyBossState | null;
+  bossAttacks: PartyBossAttack[];
+  questOffers: PartyQuestOffer[];
   weeklySummary: PartyWeeklySummary | null;
   loading: boolean;
   errorCode: PartyErrorCode | null;
@@ -70,6 +79,9 @@ const initialState = {
   collection: [] as SeasonalCollectionItem[],
   streakStatus: null as PartyStreakStatus | null,
   momentUrls: {} as Record<string, string>,
+  bossState: null as PartyBossState | null,
+  bossAttacks: [] as PartyBossAttack[],
+  questOffers: [] as PartyQuestOffer[],
   weeklySummary: null as PartyWeeklySummary | null,
   loading: false,
   errorCode: null as PartyErrorCode | null,
@@ -89,6 +101,9 @@ export const usePartyStore = create<PartyState>((set) => ({
       badges: snapshot.badges,
       streakStatus: snapshot.streakStatus,
       momentUrls: snapshot.momentUrls,
+      bossState: snapshot.bossState,
+      bossAttacks: snapshot.bossAttacks,
+      questOffers: snapshot.questOffers,
       errorCode: null,
     }),
   setShareSettings: (shareSettings) => set({ shareSettings }),

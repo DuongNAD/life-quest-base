@@ -14,6 +14,7 @@ await db.exec(read('tests/00_supabase_shim.sql'));
 await db.exec(read('migrations/20261130104207_lifequest_initial_schema.sql'));
 await db.exec(read('migrations/20261203000000_de03_party.sql'));
 await db.exec(read('migrations/20261204000000_de03_party_plus.sql'));
+await db.exec(read('migrations/20261206000000_party_boss_and_offers.sql'));
 console.log('OK   migration');
 
 // Chạy theo từng mục "-- ===== N. ... =====" để biết mục nào hỏng

@@ -777,5 +777,171 @@ do $$ begin
   end;
 end $$;
 
+-- ===== 16. Boss Tổ Đội: RLS, trang bị, cộng hưởng nghề, lượt đánh =====
+reset role;
+-- Cấp nhân vật + trang bị thật cho A (Mage + oak-staff) và D (Assassin + worn-blade)
+update public.characters set class_id = 'mage', level = 3 where player_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+update public.characters set class_id = 'assassin', level = 3 where player_id = 'dddddddd-0000-4000-8000-000000000004';
+insert into public.equipment (player_id, weapon_item_id)
+values
+  ('aaaaaaaa-0000-4000-8000-000000000001', 'oak-staff'),
+  ('dddddddd-0000-4000-8000-000000000004', 'worn-blade')
+on conflict (player_id) do update set weapon_item_id = excluded.weapon_item_id;
+
+-- Người ngoài C KHÔNG xem và KHÔNG đánh được Boss của party2
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'cccccccc-0000-4000-8000-000000000003', false);
+do $$ begin
+  begin
+    perform * from public.get_party_boss_state(current_setting('test.party2')::uuid);
+    raise exception 'FAIL: người ngoài C xem được Boss party2';
+  exception when others then
+    assert sqlerrm = 'not_a_member', 'sai lỗi: ' || sqlerrm;
+  end;
+  begin
+    perform * from public.strike_party_boss(current_setting('test.party2')::uuid, 'basic');
+    raise exception 'FAIL: người ngoài C đánh được Boss party2';
+  exception when others then
+    assert sqlerrm = 'not_a_member', 'sai lỗi: ' || sqlerrm;
+  end;
+end $$;
+
+-- B chưa có quest hôm nay -> không có lượt đánh Boss (no_boss_charges)
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-4000-8000-000000000002', false);
+do $$
+declare st record;
+begin
+  select * into st from public.get_party_boss_state(current_setting('test.party2')::uuid);
+  assert st.charges_left = 0, 'B chưa xong quest hôm nay phải có 0 lượt: ' || st::text;
+  begin
+    perform * from public.strike_party_boss(current_setting('test.party2')::uuid, 'basic');
+    raise exception 'FAIL: B không có lượt vẫn đánh được Boss';
+  exception when others then
+    assert sqlerrm = 'no_boss_charges', 'sai lỗi: ' || sqlerrm;
+  end;
+end $$;
+
+-- A (Mage + oak-staff) có quest hôm nay -> tung skill Tụ Năng (mage_empower)
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-4000-8000-000000000001', false);
+do $$
+declare res record; st record; a_board record;
+begin
+  select * into a_board from public.get_party_board(current_setting('test.party2')::uuid)
+  where user_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+  assert a_board.weapon_item_id = 'oak-staff', 'Board phải trả weapon_item_id cho A';
+
+  select * into res from public.strike_party_boss(current_setting('test.party2')::uuid, 'skill');
+  assert res.damage > 0 and res.synergy_tag = 'mage_empower',
+    'A (Mage) dùng skill phải gắn mage_empower: ' || res::text;
+
+  select * into st from public.get_party_boss_state(current_setting('test.party2')::uuid);
+  assert st.mage_empower_pending = true and st.mage_empower_by = 'aaaaaaaa-0000-4000-8000-000000000001',
+    'Boss phải lưu trạng thái mage_empower_pending: ' || st::text;
+end $$;
+
+-- Client KHÔNG được tự sửa máu Boss trực tiếp
+do $$ begin
+  begin
+    update public.party_bosses set current_hp = 1 where party_id = current_setting('test.party2')::uuid;
+    raise exception 'FAIL: client tự update được HP Boss';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- ===== 17. Giao Quest cho đồng đội: Đồng thuận, Combo +25%, chống spam =====
+-- A giao quest cho D (hard) -> D nhận -> tạo quest thật trong public.quests -> hoàn thành -> kích Combo +25% đánh Boss
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-4000-8000-000000000001', false);
+do $$
+declare cnt int;
+begin
+  cnt := public.send_party_quest_offer(
+    current_setting('test.party2')::uuid,
+    'dddddddd-0000-4000-8000-000000000004',
+    'Ôn 20 từ vựng IELTS',
+    'Hoàn thành trước 22h nhé',
+    'learning',
+    'hard',
+    null
+  );
+  assert cnt = 1, 'Gửi cho 1 người phải trả về 1';
+
+  -- Không cho phép độ khó legendary
+  begin
+    perform public.send_party_quest_offer(
+      current_setting('test.party2')::uuid,
+      'dddddddd-0000-4000-8000-000000000004',
+      'Farm đồ', '', 'learning', 'legendary', null
+    );
+    raise exception 'FAIL: gửi được độ khó legendary';
+  exception when others then
+    assert sqlerrm = 'offer_difficulty_invalid', 'sai lỗi: ' || sqlerrm;
+  end;
+end $$;
+
+-- D nhận lời mời -> tạo quest thật trong bảng quests, hoàn thành -> tự động mark offer completed & bật has_delegated_combo
+select set_config('request.jwt.claim.sub', 'dddddddd-0000-4000-8000-000000000004', false);
+do $$
+declare
+  v_offer_id uuid;
+  v_quest_id uuid;
+  st record;
+  strike record;
+begin
+  select id into v_offer_id
+  from public.list_party_quest_offers(current_setting('test.party2')::uuid)
+  where is_incoming = true and status = 'pending'
+  limit 1;
+  assert v_offer_id is not null, 'D phải thấy lời mời nhiệm vụ từ A';
+
+  v_quest_id := public.respond_party_quest_offer(v_offer_id, true);
+  assert v_quest_id is not null, 'Nhận nhiệm vụ phải tạo quest_id mới';
+  assert exists (
+    select 1 from public.quests where id = v_quest_id and player_id = 'dddddddd-0000-4000-8000-000000000004'
+  ), 'Quest mới phải thuộc về D trong bảng public.quests';
+
+  -- D hoàn thành quest vừa nhận
+  insert into public.quest_completions (
+    player_id, quest_id, experience_awarded, gold_awarded,
+    completed_at, quest_type, category, period_key
+  ) values (
+    'dddddddd-0000-4000-8000-000000000004', v_quest_id,
+    110, 50, now(), 'side', 'learning', 'once:' || v_quest_id::text
+  );
+
+  assert exists (
+    select 1 from public.list_party_quest_offers(current_setting('test.party2')::uuid)
+    where id = v_offer_id and status = 'completed'
+  ), 'Trigger phải tự động đổi trạng thái offer sang completed';
+
+  select * into st from public.get_party_boss_state(current_setting('test.party2')::uuid);
+  assert st.has_delegated_combo = true, 'Hoàn thành quest đồng đội giao phải bật has_delegated_combo';
+
+  -- D (Assassin) dùng skill đánh Boss -> tiêu thụ Mage Empower của A + Assassin Crit + Delegated Combo +25%!
+  select * into strike from public.strike_party_boss(current_setting('test.party2')::uuid, 'skill');
+  assert strike.is_crit = true and strike.delegated_combo = true and strike.synergy_tag = 'assassin_crit',
+    'D (Assassin) phải kích crit + delegated_combo: ' || strike::text;
+
+  select * into st from public.get_party_boss_state(current_setting('test.party2')::uuid);
+  assert st.mage_empower_pending = false, 'Ấn Tụ Năng của A phải đã được D tiêu thụ';
+end $$;
+
+-- B tắt allow_quest_assign -> A gửi riêng cho B phải bị chặn
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-4000-8000-000000000002', false);
+update public.share_settings set allow_quest_assign = false where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-4000-8000-000000000001', false);
+do $$ begin
+  begin
+    perform public.send_party_quest_offer(
+      current_setting('test.party2')::uuid,
+      'bbbbbbbb-0000-4000-8000-000000000002',
+      'Thử gửi khi tắt', '', 'learning', 'easy', null
+    );
+    raise exception 'FAIL: gửi được quest cho người đã tắt allow_quest_assign';
+  exception when others then
+    assert sqlerrm = 'quest_assign_disabled', 'sai lỗi: ' || sqlerrm;
+  end;
+end $$;
+
 reset role;
 select 'ALL TESTS PASSED' as result;

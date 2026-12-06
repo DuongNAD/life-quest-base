@@ -390,6 +390,10 @@ export interface PartyBoardRow {
   todayCheerCount: number;
   allowNudges: boolean;
   nudgedByMeToday: boolean;
+  weaponItemId: string | null;
+  armorItemId: string | null;
+  accessoryItemId: string | null;
+  allowQuestAssign: boolean;
 }
 
 export interface PartyOverview {
@@ -414,6 +418,7 @@ export interface ShareSettings {
   showRank: boolean;
   shareStreak: boolean;
   allowNudges: boolean;
+  allowQuestAssign: boolean;
   updatedAt: string;
 }
 
@@ -490,4 +495,104 @@ export interface PartyWeeklySummary {
   text: string;
   source: 'ai' | 'template';
   generatedAt: string;
+}
+
+export const PARTY_BOSS_KEYS = [
+  'ash_warden',
+  'mire_hydra',
+  'iron_colossus',
+  'storm_drake',
+  'night_archon',
+] as const;
+export type PartyBossKey = (typeof PARTY_BOSS_KEYS)[number];
+
+export const PARTY_BOSS_TIERS = ['mini', 'weekly'] as const;
+export type PartyBossTier = (typeof PARTY_BOSS_TIERS)[number];
+
+export const PARTY_BOSS_STATUSES = ['active', 'defeated'] as const;
+export type PartyBossStatus = (typeof PARTY_BOSS_STATUSES)[number];
+
+export const PARTY_BOSS_ATTACK_KINDS = ['basic', 'skill'] as const;
+export type PartyBossAttackKind = (typeof PARTY_BOSS_ATTACK_KINDS)[number];
+
+export const PARTY_BOSS_SYNERGY_TAGS = [
+  'warrior_guard',
+  'mage_empower',
+  'assassin_crit',
+  'ranger_streak',
+  'mage_combo',
+] as const;
+export type PartyBossSynergyTag = (typeof PARTY_BOSS_SYNERGY_TAGS)[number];
+
+export const ASSIGNABLE_QUEST_DIFFICULTIES = ['trivial', 'easy', 'normal', 'hard'] as const;
+export type AssignableQuestDifficulty = (typeof ASSIGNABLE_QUEST_DIFFICULTIES)[number];
+
+export const PARTY_QUEST_OFFER_STATUSES = ['pending', 'accepted', 'declined', 'completed'] as const;
+export type PartyQuestOfferStatus = (typeof PARTY_QUEST_OFFER_STATUSES)[number];
+
+export interface PartyBossState {
+  bossId: string;
+  partyId: string;
+  weekStart: string;
+  bossKey: PartyBossKey;
+  tier: PartyBossTier;
+  maxHp: number;
+  currentHp: number;
+  shieldStacks: number;
+  mageEmpowerPending: boolean;
+  mageEmpowerBy: string | null;
+  mageEmpowerFromNickname: string | null;
+  status: PartyBossStatus;
+  goldReward: number;
+  defeatedAt: string | null;
+  earnedToday: number;
+  usedToday: number;
+  chargesLeft: number;
+  myDamageDealt: number;
+  myDamageCap: number;
+  hasDelegatedCombo: boolean;
+}
+
+export interface PartyBossAttack {
+  id: number;
+  userId: string;
+  nickname: string;
+  attackKind: PartyBossAttackKind;
+  classId: StoredClassId | null;
+  weaponItemId: string | null;
+  damage: number;
+  isCrit: boolean;
+  synergyTag: PartyBossSynergyTag | null;
+  delegatedCombo: boolean;
+  createdAt: string;
+}
+
+export interface PartyBossStrikeResult {
+  damage: number;
+  isCrit: boolean;
+  synergyTag: PartyBossSynergyTag | null;
+  delegatedCombo: boolean;
+  bossRemainingHp: number;
+  bossDefeated: boolean;
+  goldAwarded: number;
+}
+
+export interface PartyQuestOffer {
+  id: string;
+  partyId: string;
+  fromUserId: string;
+  fromNickname: string;
+  toUserId: string;
+  toNickname: string;
+  isIncoming: boolean;
+  title: string;
+  description: string;
+  category: QuestCategory;
+  difficulty: AssignableQuestDifficulty;
+  dueOn: string | null;
+  status: PartyQuestOfferStatus;
+  acceptedQuestId: string | null;
+  createdAt: string;
+  respondedAt: string | null;
+  completedAt: string | null;
 }

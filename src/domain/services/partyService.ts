@@ -39,6 +39,15 @@ export const PARTY_ERROR_CODES = [
   'already_checked_in',
   'nudge_limit_reached',
   'moment_upload_failed',
+  'boss_already_defeated',
+  'no_boss_charges',
+  'boss_cap_reached',
+  'quest_assign_disabled',
+  'offer_limit_reached',
+  'no_eligible_teammates',
+  'offer_not_found',
+  'offer_title_invalid',
+  'offer_difficulty_invalid',
   'unknown',
 ] as const;
 
@@ -183,6 +192,15 @@ const RPC_ERROR_TOKENS: readonly PartyErrorCode[] = [
   'nudges_disabled',
   'already_checked_in',
   'nudge_limit_reached',
+  'boss_already_defeated',
+  'no_boss_charges',
+  'boss_cap_reached',
+  'quest_assign_disabled',
+  'offer_limit_reached',
+  'no_eligible_teammates',
+  'offer_not_found',
+  'offer_title_invalid',
+  'offer_difficulty_invalid',
 ];
 
 export function mapPartyRpcError(message: string): PartyErrorCode {

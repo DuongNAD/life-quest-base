@@ -16,13 +16,17 @@ import {
   Screen,
   SectionHeader,
 } from '@/components/ui';
+import type { QuestOfferDraftInput } from '@/domain/services/partyBossService';
 import { PartyError } from '@/domain/services/partyService';
-import type { CheerEmoji, PartyBoardRow } from '@/domain/types';
+import type { CheerEmoji, PartyBoardRow, PartyBossAttackKind } from '@/domain/types';
+import { AssignQuestModal } from '@/features/party/AssignQuestModal';
 import { ChallengeBar } from '@/features/party/ChallengeBar';
 import { InviteSheet } from '@/features/party/InviteSheet';
 import { MemberRow } from '@/features/party/MemberRow';
 import { MomentPreviewModal } from '@/features/party/MomentPreviewModal';
+import { PartyBossCard } from '@/features/party/PartyBossCard';
 import { PrivacySheet, type ShareSettingsDraft } from '@/features/party/PrivacySheet';
+import { QuestOffersPanel } from '@/features/party/QuestOffersPanel';
 import { usePartyFallbackPolling, usePartyRealtime } from '@/features/party/usePartyRealtime';
 import { WeeklyRanking } from '@/features/party/WeeklyRanking';
 import { WeeklySummaryCard } from '@/features/party/WeeklySummaryCard';
@@ -36,10 +40,13 @@ import {
   recoverMyStreak,
   refreshParty,
   removeTodayMoment,
+  respondPartyQuestOffer,
   selectParty,
   sendCheer,
   sendNudge,
+  sendPartyQuestOffer,
   setWeeklyGoal,
+  strikePartyBoss,
   updateShareSettings,
   vouchTeammateStreak,
 } from '@/game/commands/party';
@@ -61,12 +68,17 @@ export function PartyScreen() {
   const collection = usePartyStore((state) => state.collection);
   const streakStatus = usePartyStore((state) => state.streakStatus);
   const momentUrls = usePartyStore((state) => state.momentUrls);
+  const bossState = usePartyStore((state) => state.bossState);
+  const bossAttacks = usePartyStore((state) => state.bossAttacks);
+  const questOffers = usePartyStore((state) => state.questOffers);
   const weeklySummary = usePartyStore((state) => state.weeklySummary);
   const loading = usePartyStore((state) => state.loading);
   const errorCode = usePartyStore((state) => state.errorCode);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assignTargetUserId, setAssignTargetUserId] = useState<string | null>(null);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [previewUserId, setPreviewUserId] = useState<string | null>(null);
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
@@ -292,6 +304,70 @@ export function PartyScreen() {
     }
   };
 
+  const handleStrikeBoss = async (attackKind: PartyBossAttackKind) => {
+    if (!activePartyId) {
+      return;
+    }
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      const result = await strikePartyBoss(activePartyId, attackKind);
+      setActionFeedback({
+        tone: 'success',
+        text: result.bossDefeated
+          ? t('party.boss.defeatedToast', {
+              dmg: formatNumber(result.damage),
+              gold: formatNumber(result.goldAwarded),
+              goldLabel: t('common.gold'),
+            })
+          : t('party.boss.strikeToast', {
+              dmg: formatNumber(result.damage),
+              hp: formatNumber(result.bossRemainingHp),
+            }),
+      });
+    } catch (err: unknown) {
+      showError(err);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSendOffer = async (draft: QuestOfferDraftInput): Promise<number> => {
+    if (!activePartyId) {
+      return 0;
+    }
+    const count = await sendPartyQuestOffer(activePartyId, draft);
+    setActionFeedback({
+      tone: 'success',
+      text: t('party.offers.sentSuccess', { count: formatNumber(count) }),
+    });
+    return count;
+  };
+
+  const handleRespondOffer = async (offerId: string, accept: boolean) => {
+    if (!activePartyId) {
+      return;
+    }
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      await respondPartyQuestOffer(activePartyId, offerId, accept);
+      setActionFeedback({
+        tone: 'success',
+        text: accept ? t('party.offers.acceptedToast') : t('party.offers.declinedToast'),
+      });
+    } catch (err: unknown) {
+      showError(err);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleOpenAssignModal = (toUserId: string | null) => {
+    setAssignTargetUserId(toUserId);
+    setAssignModalOpen(true);
+  };
+
   const handleSelectParty = (partyId: string) => {
     setGeneratedCode(null);
     setActionFeedback(null);
@@ -423,6 +499,14 @@ export function PartyScreen() {
         <Button label={t('party.invite')} onPress={handleOpenInvite} />
         <Button
           tone="secondary"
+          label={t('party.assignQuestTeam')}
+          disabled={board.filter((row) => !row.isMe && row.allowQuestAssign).length === 0}
+          onPress={() => {
+            handleOpenAssignModal(null);
+          }}
+        />
+        <Button
+          tone="secondary"
           label={t('party.privacy')}
           onPress={() => {
             setPrivacyOpen(true);
@@ -517,6 +601,9 @@ export function PartyScreen() {
           onOpenMoment={(selectedRow: PartyBoardRow) => {
             setPreviewUserId(selectedRow.userId);
           }}
+          onAssignQuest={(toUserId: string) => {
+            handleOpenAssignModal(toUserId);
+          }}
         />
       ))}
     </View>
@@ -561,6 +648,20 @@ export function PartyScreen() {
         main={
           <View style={styles.section}>
             {summaryPanel}
+            <QuestOffersPanel
+              offers={questOffers}
+              busy={actionBusy}
+              onRespond={handleRespondOffer}
+            />
+            {bossState ? (
+              <PartyBossCard
+                boss={bossState}
+                attacks={bossAttacks}
+                myStreakDays={streakStatus?.currentStreak ?? 0}
+                busy={actionBusy}
+                onStrike={handleStrikeBoss}
+              />
+            ) : null}
             {signalsPanel}
             {boardSection}
           </View>
@@ -589,6 +690,17 @@ export function PartyScreen() {
         onSave={handleSavePrivacy}
         onClose={() => {
           setPrivacyOpen(false);
+        }}
+      />
+
+      <AssignQuestModal
+        visible={assignModalOpen}
+        teammates={board}
+        initialTargetUserId={assignTargetUserId}
+        defaultCategory={overview?.goalCategory ?? null}
+        onSubmit={handleSendOffer}
+        onClose={() => {
+          setAssignModalOpen(false);
         }}
       />
 

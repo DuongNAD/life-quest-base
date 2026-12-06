@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 
 import { ACHIEVEMENTS, findMilestone } from '../src/domain/catalog/achievements';
+import { PARTY_BOSS_CATALOG } from '../src/domain/catalog/partyBosses';
+import {
+  calculateBossMaxHp,
+  calculatePartyBossDamage,
+  validateQuestOfferInput,
+} from '../src/domain/services/partyBossService';
 import { runExclusive } from '../src/lib/serialQueue';
 import { CAMPAIGN_CHAPTERS, campaignStageCount, findCampaignStage } from '../src/domain/catalog/campaign';
 import { CHARACTER_CLASSES } from '../src/domain/catalog/classes';
@@ -3109,6 +3115,140 @@ function checkPartyRules(): void {
   assert.equal(Object.keys(vi.party.collection.items).length, 12);
 }
 
+function checkPartyBossAndOfferRules(): void {
+  assert.equal(PARTY_BOSS_CATALOG.length, 5);
+  for (const boss of PARTY_BOSS_CATALOG) {
+    assert.ok(en.party.boss.catalog[boss.id].title.length > 0);
+    assert.ok(vi.party.boss.catalog[boss.id].title.length > 0);
+  }
+
+  const mini = calculateBossMaxHp(2);
+  assert.equal(mini.tier, 'mini');
+  assert.equal(mini.maxHp, 360);
+  assert.equal(mini.contributionCap, Math.ceil(360 * 0.4));
+
+  const weekly = calculateBossMaxHp(4);
+  assert.equal(weekly.tier, 'weekly');
+  assert.equal(weekly.maxHp, 960);
+
+  const baseStats = { strength: 6, vitality: 5, intelligence: 6, agility: 6, wisdom: 5 };
+  const noGear = { strength: 0, vitality: 0, intelligence: 0, agility: 0, wisdom: 0 };
+  const withGear = { strength: 2, vitality: 1, intelligence: 2, agility: 2, wisdom: 1 };
+
+  const bareWarrior = calculatePartyBossDamage({
+    classId: 'warrior',
+    level: 3,
+    baseStats,
+    gearBonuses: noGear,
+    attackKind: 'basic',
+    currentStreak: 0,
+    consumeMageEmpower: false,
+    hasDelegatedCombo: false,
+  });
+  const gearedWarrior = calculatePartyBossDamage({
+    classId: 'warrior',
+    level: 3,
+    baseStats,
+    gearBonuses: withGear,
+    attackKind: 'basic',
+    currentStreak: 0,
+    consumeMageEmpower: false,
+    hasDelegatedCombo: false,
+  });
+  assert.ok(gearedWarrior.damage > bareWarrior.damage, 'Equipped gear must increase boss damage');
+  assert.equal(gearedWarrior.gearPower, 8);
+
+  const assassinSkill = calculatePartyBossDamage({
+    classId: 'assassin',
+    level: 3,
+    baseStats,
+    gearBonuses: withGear,
+    attackKind: 'skill',
+    currentStreak: 0,
+    consumeMageEmpower: false,
+    hasDelegatedCombo: false,
+  });
+  assert.equal(assassinSkill.isCrit, true);
+  assert.equal(assassinSkill.synergyTag, 'assassin_crit');
+  assert.ok(assassinSkill.damage > gearedWarrior.damage);
+
+  const mageSkill = calculatePartyBossDamage({
+    classId: 'mage',
+    level: 3,
+    baseStats,
+    gearBonuses: withGear,
+    attackKind: 'skill',
+    currentStreak: 0,
+    consumeMageEmpower: false,
+    hasDelegatedCombo: false,
+  });
+  assert.equal(mageSkill.synergyTag, 'mage_empower');
+
+  const boostedCombo = calculatePartyBossDamage({
+    classId: 'warrior',
+    level: 3,
+    baseStats,
+    gearBonuses: withGear,
+    attackKind: 'basic',
+    currentStreak: 0,
+    consumeMageEmpower: true,
+    hasDelegatedCombo: true,
+  });
+  assert.equal(boostedCombo.synergyTag, 'mage_combo');
+  assert.equal(boostedCombo.delegatedCombo, true);
+  assert.ok(boostedCombo.damage > gearedWarrior.damage);
+
+  const capped = calculatePartyBossDamage({
+    classId: 'assassin',
+    level: 10,
+    baseStats,
+    gearBonuses: withGear,
+    attackKind: 'skill',
+    currentStreak: 5,
+    consumeMageEmpower: true,
+    hasDelegatedCombo: true,
+    remainingCap: 15,
+  });
+  assert.equal(capped.damage, 15);
+
+  const validOffer = validateQuestOfferInput({
+    toUserId: 'user-2',
+    title: '  Review 20 flashcards  ',
+    description: '  Before 10pm ',
+    category: 'learning',
+    difficulty: 'hard',
+    dueOn: '2026-12-10',
+  });
+  assert.equal(validOffer.title, 'Review 20 flashcards');
+  assert.equal(validOffer.difficulty, 'hard');
+  assert.equal(validOffer.dueOn, '2026-12-10');
+
+  assert.throws(
+    () =>
+      validateQuestOfferInput({
+        toUserId: null,
+        title: 'Farm legendaries',
+        description: '',
+        category: 'learning',
+        difficulty: 'legendary',
+        dueOn: null,
+      }),
+    (err: unknown) => err instanceof PartyError && err.code === 'offer_difficulty_invalid',
+  );
+  assert.throws(
+    () =>
+      validateQuestOfferInput({
+        toUserId: null,
+        title: '   ',
+        description: '',
+        category: 'learning',
+        difficulty: 'normal',
+        dueOn: null,
+      }),
+    (err: unknown) => err instanceof PartyError && err.code === 'offer_title_invalid',
+  );
+}
+
 async function checkSerialQueue(): Promise<void> {
   const delay = (ms: number): Promise<void> =>
     new Promise((resolve) => {
@@ -3163,6 +3303,7 @@ checkActivityRules();
 checkAchievementRules();
 checkCampaignRules();
 checkPartyRules();
+checkPartyBossAndOfferRules();
 checkCompletionRollback()
   .then(() => checkProgressPersistence())
   .then(() => checkSerialQueue())
